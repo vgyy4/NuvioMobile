@@ -1305,7 +1305,28 @@ object DownloadsRepository {
 
             var attempt = 0
             while (true) {
-                val opened = openP2pStreamOrFail(item) ?: return
+                val opened = when (val result = openP2pStream(item)) {
+                    is P2pOpenResult.Opened -> result.stream
+                    is P2pOpenResult.Failed -> {
+                        markFailed(item.id, result.message)
+                        return
+                    }
+                    // A slow metadata/peer fetch (a low-seed swarm, or DHT/trackers starting cold
+                    // again after the app was killed and relaunched) isn't a confirmed "no peers"
+                    // failure - retried the same way a stall mid-transfer is, instead of failing at
+                    // once on the first bounded wait.
+                    P2pOpenResult.TimedOut -> {
+                        if (attempt >= P2P_TRANSFER_RETRIES) {
+                            markFailed(item.id, getString(Res.string.downloads_p2p_no_peers))
+                            return
+                        }
+                        attempt++
+                        delay(P2P_RETRY_DELAY_MS * attempt)
+                        val current = _uiState.value.items.firstOrNull { it.id == item.id }
+                        if (current == null || current.status != DownloadStatus.Downloading) return
+                        continue
+                    }
+                }
                 stream = opened
                 currentCoroutineContext().ensureActive()
 
@@ -1419,9 +1440,19 @@ object DownloadsRepository {
         }
     }
 
-    /** Opens the engine stream for [item]; marks the download failed and returns null if that is not possible. */
-    private suspend fun openP2pStreamOrFail(item: DownloadItem): P2pDownloadStream? {
-        val infoHash = item.p2pInfoHash ?: return null
+    /** Outcome of a single attempt to open the engine stream for a download. */
+    private sealed interface P2pOpenResult {
+        data class Opened(val stream: P2pDownloadStream) : P2pOpenResult
+        // The bounded wait ran out before the engine reported either success or a concrete error -
+        // still worth retrying, not a confirmed "no peers" failure.
+        data object TimedOut : P2pOpenResult
+        data class Failed(val message: String) : P2pOpenResult
+    }
+
+    /** Attempts once to open the engine stream for [item]. Never marks the download failed itself. */
+    private suspend fun openP2pStream(item: DownloadItem): P2pOpenResult {
+        val infoHash = item.p2pInfoHash
+            ?: return P2pOpenResult.Failed(getString(Res.string.download_failed))
         val stream = try {
             // The engine opens one torrent at a time. Waiting for another torrent's start must not
             // eat into this one's time to connect, or two slow torrents would both time out.
@@ -1440,14 +1471,11 @@ object DownloadsRepository {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            markFailed(
-                item.id,
+            return P2pOpenResult.Failed(
                 error.message?.takeIf { it.isNotBlank() } ?: getString(Res.string.download_failed),
             )
-            return null
         }
-        if (stream == null) markFailed(item.id, getString(Res.string.downloads_p2p_no_peers))
-        return stream
+        return stream?.let { P2pOpenResult.Opened(it) } ?: P2pOpenResult.TimedOut
     }
 
     private fun markFailed(downloadId: String, message: String) {
