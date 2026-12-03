@@ -692,6 +692,8 @@
     <string name="settings_nav_bar_glow">Glass glow</string>
     <string name="settings_nav_bar_glow_description">Adds soft light around the floating bar.</string>
     <string name="settings_nav_bar_glow_on">Glow on</string>
+    <string name="settings_preload_tabs">Preload tabs</string>
+    <string name="settings_preload_tabs_description">Prepare the other tabs in the background so switching is instant. Uses more memory.</string>
     <string name="settings_nav_bar_glow_off">Glow off</string>
     <string name="settings_nav_bar_summary">%1$s · %2$s</string>
     <string name="settings_nav_bar_preview_hint">Tap the bar to try it. Scroll the preview to try adaptive sizing.</string>

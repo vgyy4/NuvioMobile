@@ -43,6 +43,9 @@ object ThemeSettingsRepository {
     private val _navBarGlowEnabled = MutableStateFlow(true)
     val navBarGlowEnabled: StateFlow<Boolean> = _navBarGlowEnabled.asStateFlow()
 
+    private val _preloadTabsEnabled = MutableStateFlow(true)
+    val preloadTabsEnabled: StateFlow<Boolean> = _preloadTabsEnabled.asStateFlow()
+
     private var hasLoaded = false
     private var observesMembership = false
 
@@ -68,6 +71,7 @@ object ThemeSettingsRepository {
         NativeTabBridge.publishLiquidGlassEnabled(false)
         _selectedAppLanguage.value = AppLanguage.DEVICE
         _navBarGlowEnabled.value = true
+        _preloadTabsEnabled.value = true
         _navBarStyle.value = NavBarStyle.ADAPTIVE
     }
 
@@ -94,6 +98,7 @@ object ThemeSettingsRepository {
         ThemeSettingsStorage.applySelectedAppLanguage(appLanguage.code)
         _selectedAppLanguage.value = appLanguage
         _navBarGlowEnabled.value = ThemeSettingsStorage.loadNavBarGlowEnabled() ?: true
+        _preloadTabsEnabled.value = ThemeSettingsStorage.loadPreloadTabsEnabled() ?: true
         _navBarStyle.value = NavBarStyle.fromKey(ThemeSettingsStorage.loadNavBarStyle())
     }
 
@@ -146,6 +151,13 @@ object ThemeSettingsRepository {
         if (_navBarStyle.value == style) return
         _navBarStyle.value = style
         ThemeSettingsStorage.saveNavBarStyle(style.key)
+    }
+
+    fun setPreloadTabsEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (_preloadTabsEnabled.value == enabled) return
+        _preloadTabsEnabled.value = enabled
+        ThemeSettingsStorage.savePreloadTabsEnabled(enabled)
     }
 
     fun setNavBarGlowEnabled(enabled: Boolean) {

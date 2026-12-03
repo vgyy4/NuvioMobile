@@ -114,6 +114,7 @@ internal fun MainTabsDestination(
         val showBottomFloatingBar =
             !useNativeBottomTabs && (!isTabletLayout || bottomBarOnTablet) && navBarStyleSetting != NavBarStyle.CLASSIC
         val navBarGlowEnabled by ThemeSettingsRepository.navBarGlowEnabled.collectAsStateWithLifecycle()
+        val preloadTabsEnabled by ThemeSettingsRepository.preloadTabsEnabled.collectAsStateWithLifecycle()
         // Compact <-> expanded trigger of the iOS Compose shell bar: it collapses while scrolling
         // down and expands when scrolling up or when the content is back at its start. Selecting a
         // tab leaves the bar as it is (a compact bar stays compact, an expanded one stays expanded).
@@ -227,7 +228,7 @@ internal fun MainTabsDestination(
                         requests = requests,
                         state = state,
                         actions = tabActions,
-                        prewarmOtherTabs = iosComposeShell && initialHomeReady && rootRouteActive,
+                        prewarmOtherTabs = preloadTabsEnabled && initialHomeReady && rootRouteActive,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(if (isTabletLayout || navBarStyleSetting != NavBarStyle.CLASSIC) Modifier.hazeSource(state = navBarHazeState) else Modifier)

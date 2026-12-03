@@ -10,6 +10,8 @@ import com.nuvio.app.core.ui.floatingNavigationGlowSupported
 import com.nuvio.app.core.ui.labelRes
 import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.settings_preload_tabs
+import nuvio.composeapp.generated.resources.settings_preload_tabs_description
 import nuvio.composeapp.generated.resources.collections_header
 import nuvio.composeapp.generated.resources.compose_settings_page_continue_watching
 import nuvio.composeapp.generated.resources.compose_settings_page_homescreen
@@ -105,6 +107,23 @@ internal fun LazyListScope.layoutSettingsContent(
                     description = stringResource(Res.string.settings_content_discovery_meta_screen_description),
                     isTablet = isTablet,
                     onClick = onMetaScreenClick,
+                )
+            }
+        }
+    }
+    item {
+        val preloadTabsEnabled by ThemeSettingsRepository.preloadTabsEnabled.collectAsStateWithLifecycle()
+        SettingsSection(
+            title = stringResource(Res.string.settings_preload_tabs),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_preload_tabs),
+                    description = stringResource(Res.string.settings_preload_tabs_description),
+                    checked = preloadTabsEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = ThemeSettingsRepository::setPreloadTabsEnabled,
                 )
             }
         }
