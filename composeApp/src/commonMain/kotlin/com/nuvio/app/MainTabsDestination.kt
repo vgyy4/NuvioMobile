@@ -87,10 +87,10 @@ internal fun MainTabsDestination(
         val isTabletLayout = useTabletFloatingTabBar || maxWidth >= 768.dp
         // iOS < 16 cannot host the SwiftUI shell (and iOS < 26 has no Liquid Glass), so the Compose
         // shell draws the bar. There the bottom floating bar is used on tablets too, like the
-        // bottom bar of the native iOS 26 phone shell; the top bar stays for Android tablets and
-        // for the native iPad shell.
+        // bottom bar of the native iOS 26 phone shell, and Android tablets get the same bottom
+        // bar; the top bar stays for the native iPad shell only.
         val iosComposeShell = isIos && !useNativeNavigation
-        val bottomBarOnTablet = iosComposeShell && isTabletLayout
+        val bottomBarOnTablet = !useNativeNavigation && isTabletLayout
         val topBarOnTablet = isTabletLayout && !bottomBarOnTablet
         val tabActions = remember(actions, isTabletLayout) { actions(isTabletLayout) }
         val useNativeBottomTabs = if (useNativeNavigation) {
