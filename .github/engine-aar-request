@@ -1,2 +1,2 @@
 ccr-perf-9ba47f5b
-# rebuild for multi-file streams per torrent
+# rebuild for bulk-download request tuning (ab23213)
