@@ -12,6 +12,15 @@ import kotlin.test.assertTrue
 
 class P2pStreamingEngineAndroidTest {
     @Test
+    fun lowRamDevicesGetTheSmallerPieceCache() {
+        val mib = 1024L * 1024L
+        assertEquals(24L * mib, memoryCacheCapacityFor(2L * 1024L * mib))
+        assertEquals(24L * mib, memoryCacheCapacityFor(2_684_354_560L))
+        assertEquals(64L * mib, memoryCacheCapacityFor(4L * 1024L * mib))
+        assertEquals(64L * mib, memoryCacheCapacityFor(0L))
+    }
+
+    @Test
     fun appOwnedRoutesDisableAutomaticInactivityExpiry() {
         val stateDirectory = File("state")
         val cacheDirectory = File("cache")

@@ -258,10 +258,10 @@ internal fun MainTabsDestination(
                         NavBarStyle.COMPACT -> navBarScrollState.collapse()
                         else -> {}
                     }
-                    // The native iOS tab bar sits under the keyboard; here the bar slides away while
-                    // the keyboard is up instead of floating over the keyboard and the search results.
+                    // The bar slides away while the keyboard is up instead of floating over the keyboard
+                    // and the search results (like the native iOS tab bar, which sits under it).
                     AnimatedVisibility(
-                        visible = !(iosComposeShell && keyboardVisible),
+                        visible = !keyboardVisible,
                         modifier = Modifier.align(Alignment.BottomCenter),
                         enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 },
                         exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { it / 2 },

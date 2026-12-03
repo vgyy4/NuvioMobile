@@ -38,15 +38,30 @@ private const val DIAGNOSTIC_TAG = "NuvioP2PDiag"
 private const val DIAGNOSTIC_SAMPLE_INTERVAL_MS = 1_000L
 private const val CACHE_RECLAIM_TIMEOUT_MS = 15_000L
 
+// Devices with <= 2.5 GiB of RAM get a smaller in-memory piece cache (same tiers as iOS) so the
+// engine does not push the app towards the low-memory killer.
+private const val LOW_MEMORY_DEVICE_THRESHOLD_BYTES = 2_684_354_560L
+private const val LOW_MEMORY_PIECE_CACHE_BYTES = 24L * 1024L * 1024L
+private const val DEFAULT_PIECE_CACHE_BYTES = 64L * 1024L * 1024L
+
+internal fun memoryCacheCapacityFor(totalRamBytes: Long): Long =
+    if (totalRamBytes in 1..LOW_MEMORY_DEVICE_THRESHOLD_BYTES) {
+        LOW_MEMORY_PIECE_CACHE_BYTES
+    } else {
+        DEFAULT_PIECE_CACHE_BYTES
+    }
+
 internal fun buildNuvioEngineConfig(
     stateDirectory: File,
     cacheDirectory: File,
     uploadEnabled: Boolean,
     torrentProfile: P2pTorrentProfile,
     diskCacheCapacityBytes: Long,
+    memoryCacheCapacityBytes: Long = DEFAULT_PIECE_CACHE_BYTES,
 ): NuvioEngineConfig = NuvioEngineConfig(
     dataDirectory = stateDirectory,
     cacheDirectory = cacheDirectory,
+    memoryCacheCapacityBytes = memoryCacheCapacityBytes,
     diskCacheCapacityBytes = diskCacheCapacityBytes,
     torrentProfile = when (torrentProfile) {
         P2pTorrentProfile.SOFT -> NuvioTorrentProfile.Soft
@@ -59,6 +74,7 @@ internal fun buildNuvioEngineConfig(
         NuvioUploadMode.Disabled
     },
     streamInactivityTimeoutMilliseconds = 0,
+    warmTorrentTimeoutMilliseconds = 60_000,
 )
 
 internal fun migrateNestedPayloadDirectory(cacheDirectory: File) {
@@ -556,6 +572,7 @@ actual object P2pStreamingEngine {
                 uploadEnabled = configurationKey.uploadEnabled,
                 torrentProfile = configurationKey.torrentProfile,
                 diskCacheCapacityBytes = configurationKey.diskCacheCapacityBytes,
+                memoryCacheCapacityBytes = memoryCacheCapacityFor(totalRamBytes(context)),
             )
         ).also { created ->
             engine = created
@@ -875,6 +892,13 @@ actual object P2pStreamingEngine {
         if (!isCurrentGeneration(generation)) {
             throw CancellationException("P2P stream start was cancelled")
         }
+    }
+
+    private fun totalRamBytes(context: Context): Long {
+        val info = android.app.ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)
+            ?.getMemoryInfo(info)
+        return info.totalMem
     }
 
     private fun requireContext(): Context =
