@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -55,6 +56,16 @@ internal fun DownloadOptionsDialog(prompt: DownloadOptionsPrompt) {
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Embedded tracks cannot be known before the file is open, so say up front that they are
+            // never part of this list and are never lost.
+            item(key = "builtin-note") {
+                Text(
+                    text = stringResource(Res.string.download_options_builtin_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                )
+            }
             item(key = "subtitles-header") {
                 DialogOption(
                     text = stringResource(Res.string.download_options_subtitles),

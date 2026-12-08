@@ -1728,6 +1728,7 @@
     <string name="download_options_title">Download options</string>
     <string name="download_options_subtitles">Subtitles</string>
     <string name="download_options_subtitles_hint">Choose which languages to download with the video</string>
+    <string name="download_options_builtin_note">Subtitles built into the video file are always kept. This list only covers extra subtitles from your add-ons.</string>
     <string name="download_options_download">Download</string>
     <string name="streams_open_external_player">Open in external player</string>
     <string name="streams_open_internal_player">Open in internal player</string>
