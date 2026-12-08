@@ -53,9 +53,14 @@ internal object DownloadSubtitles {
         var nextFileIndex = (saved.maxOfOrNull { it.fileName.substringBefore('.').toIntOrNull() ?: -1 } ?: -1) + 1
         // Subtitles found when the download was queued, plus what the add-ons offer now. Filtered
         // with the same grouping as the download options, so what was ticked there is saved here.
-        val pending = filterSubtitlesByLanguages(
-            discover(item.subtitleRequests, item.sourceSubtitles).subtitles,
-            item.subtitleLanguages,
+        // The cap is applied before skipping what is already saved, so a top-up keeps the same
+        // "best few" instead of adding the next ones.
+        val pending = capSubtitlesPerLanguage(
+            filterSubtitlesByLanguages(
+                discover(item.subtitleRequests, item.sourceSubtitles).subtitles,
+                item.subtitleLanguages,
+            ),
+            DownloadsRepository.subtitlesPerLanguage.value,
         ).filter { subtitle -> saved.none { it.sourceUrl == subtitle.url } }
         for (batch in pending.chunked(4)) {
             val fetched = coroutineScope {

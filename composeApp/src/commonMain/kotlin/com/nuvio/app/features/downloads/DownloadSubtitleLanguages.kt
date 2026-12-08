@@ -67,3 +67,24 @@ internal fun filterSubtitlesByLanguages(
     val wanted = languages.map { downloadSubtitleLanguageKey(it) }.toSet()
     return subtitles.filter { downloadSubtitleLanguageKey(it.language) in wanted }
 }
+
+/** Subtitle files saved per language unless the user changes it in settings (0 means all of them). */
+internal const val DEFAULT_SUBTITLES_PER_LANGUAGE = 3
+
+/**
+ * At most [perLanguage] subtitles of each language, keeping the order they were found in: the
+ * stream's own subtitles first, then the add-ons' in the order the add-on ranked them. 0 keeps all.
+ */
+internal fun capSubtitlesPerLanguage(
+    subtitles: List<StreamSubtitle>,
+    perLanguage: Int,
+): List<StreamSubtitle> {
+    if (perLanguage <= 0) return subtitles
+    val taken = HashMap<String, Int>()
+    return subtitles.filter { subtitle ->
+        val key = downloadSubtitleLanguageKey(subtitle.language)
+        val count = taken[key] ?: 0
+        taken[key] = count + 1
+        count < perLanguage
+    }
+}

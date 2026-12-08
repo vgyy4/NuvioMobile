@@ -55,4 +55,20 @@ class DownloadSubtitleLanguagesTest {
         assertEquals(listOf(english, americanEnglish), filterSubtitlesByLanguages(all, listOf("en")))
         assertEquals(listOf(french, unknown), filterSubtitlesByLanguages(all, listOf("fr", SubtitleUnknownLanguageKey)))
     }
+
+    @Test
+    fun capsSubtitlesPerLanguageKeepingTheFoundOrder() {
+        val subtitles = listOf(
+            StreamSubtitle("https://example.com/en1.srt", "eng"),
+            StreamSubtitle("https://example.com/fr1.srt", "fre"),
+            StreamSubtitle("https://example.com/en2.srt", "en-US"),
+            StreamSubtitle("https://example.com/en3.srt", "English"),
+            StreamSubtitle("https://example.com/fr2.srt", "fra"),
+        )
+        assertEquals(
+            listOf("en1", "fr1", "en2", "fr2"),
+            capSubtitlesPerLanguage(subtitles, 2).map { it.url.substringAfterLast('/').substringBefore('.') },
+        )
+        assertEquals(5, capSubtitlesPerLanguage(subtitles, 0).size)
+    }
 }

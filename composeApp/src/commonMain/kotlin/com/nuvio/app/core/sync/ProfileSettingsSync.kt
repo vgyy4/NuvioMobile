@@ -198,6 +198,7 @@ object ProfileSettingsSync {
             StreamBadgeSettingsRepository.uiState.map { "stream_badges" },
             DownloadsRepository.selectedSubtitleLanguages.map { "download_subtitle_languages" },
             DownloadsRepository.offlineDownloadsHome.map { "download_offline_home" },
+            DownloadsRepository.subtitlesPerLanguage.map { "download_subtitles_per_language" },
             DebridSettingsRepository.uiState.map { "debrid" },
             TmdbSettingsRepository.uiState.map { "tmdb" },
             MdbListSettingsRepository.uiState.map { "mdblist" },
@@ -257,6 +258,7 @@ object ProfileSettingsSync {
                 // Only the ticked languages are written; the legacy "deselected" field is left to older versions.
                 downloadSubtitleLanguages = DownloadsRepository.selectedSubtitleLanguages.value?.toList()?.sorted(),
                 downloadOfflineHome = DownloadsRepository.offlineDownloadsHome.value,
+                downloadSubtitlesPerLanguage = DownloadsRepository.subtitlesPerLanguage.value,
                 debridSettings = withoutProfileCredentials(
                     PROFILE_DEBRID_SETTINGS_FEATURE,
                     DebridSettingsStorage.exportToSyncPayload(),
@@ -322,6 +324,7 @@ object ProfileSettingsSync {
             legacyDeselected = blob.features.downloadSubtitleDeselectedLanguages,
         )
         blob.features.downloadOfflineHome?.let(DownloadsRepository::setOfflineDownloadsHome)
+        blob.features.downloadSubtitlesPerLanguage?.let(DownloadsRepository::setSubtitlesPerLanguage)
 
         DebridSettingsStorage.replaceFromSyncPayload(
             preservingLocalProfileCredentials(
@@ -415,6 +418,7 @@ private data class MobileProfileSettingsFeatures(
     // Legacy: unticked languages written by older versions. Read-only fallback.
     @SerialName("download_subtitle_deselected_languages") val downloadSubtitleDeselectedLanguages: List<String>? = null,
     @SerialName("download_offline_home") val downloadOfflineHome: Boolean? = null,
+    @SerialName("download_subtitles_per_language") val downloadSubtitlesPerLanguage: Int? = null,
     @SerialName("debrid_settings") val debridSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("tmdb_settings") val tmdbSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("mdblist_settings") val mdbListSettings: JsonObject = JsonObject(emptyMap()),

@@ -21,6 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.ui.Chip
+import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.AvailableLanguageOptions
 import com.nuvio.app.features.player.PlayerSettingsRepository
@@ -112,6 +115,28 @@ internal fun PlaybackSubtitleSettings(
                         )
                     },
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                val subtitlesPerLanguage by remember {
+                    DownloadsRepository.ensureLoaded()
+                    DownloadsRepository.subtitlesPerLanguage
+                }.collectAsStateWithLifecycle()
+                SettingsChipRow(
+                    title = stringResource(Res.string.settings_playback_download_subtitles_per_language),
+                    description = stringResource(Res.string.settings_playback_download_subtitles_per_language_description),
+                    isTablet = isTablet,
+                ) {
+                    listOf(1, 2, 3, 5, 0).forEach { count ->
+                        Chip(
+                            label = if (count == 0) {
+                                stringResource(Res.string.settings_playback_download_subtitles_all)
+                            } else {
+                                count.toString()
+                            },
+                            selected = subtitlesPerLanguage == count,
+                            onClick = { DownloadsRepository.setSubtitlesPerLanguage(count) },
+                        )
+                    }
+                }
             }
         }
 

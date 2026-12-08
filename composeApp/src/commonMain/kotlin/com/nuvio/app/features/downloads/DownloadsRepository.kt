@@ -66,6 +66,11 @@ object DownloadsRepository {
     private val _offlineDownloadsHome = MutableStateFlow(true)
     val offlineDownloadsHome: StateFlow<Boolean> = _offlineDownloadsHome.asStateFlow()
 
+    // How many subtitle files are saved per language (0 = all of them). OpenSubtitles alone can
+    // return a dozen uploads of one language.
+    private val _subtitlesPerLanguage = MutableStateFlow(DEFAULT_SUBTITLES_PER_LANGUAGE)
+    val subtitlesPerLanguage: StateFlow<Int> = _subtitlesPerLanguage.asStateFlow()
+
     private val _hasUnseenCompleted = MutableStateFlow(false)
     val hasUnseenCompleted: StateFlow<Boolean> = _hasUnseenCompleted.asStateFlow()
 
@@ -130,8 +135,17 @@ object DownloadsRepository {
         _selectedSubtitleLanguages.value = null
         legacyDeselectedSubtitleLanguages = emptySet()
         _offlineDownloadsHome.value = true
+        _subtitlesPerLanguage.value = DEFAULT_SUBTITLES_PER_LANGUAGE
         _uiState.value = DownloadsUiState()
         notifyLiveStatusPlatform()
+    }
+
+    fun setSubtitlesPerLanguage(count: Int) {
+        ensureLoaded()
+        val normalized = count.coerceAtLeast(0)
+        if (_subtitlesPerLanguage.value == normalized) return
+        _subtitlesPerLanguage.value = normalized
+        persist()
     }
 
     fun setOfflineDownloadsHome(enabled: Boolean) {
@@ -1097,6 +1111,7 @@ object DownloadsRepository {
             _selectedSubtitleLanguages.value = null
             legacyDeselectedSubtitleLanguages = emptySet()
             _offlineDownloadsHome.value = true
+            _subtitlesPerLanguage.value = DEFAULT_SUBTITLES_PER_LANGUAGE
             _uiState.value = DownloadsUiState()
             notifyLiveStatusPlatform()
             rebuildFollowerIndex()
@@ -1105,6 +1120,7 @@ object DownloadsRepository {
         _selectedSubtitleLanguages.value = DownloadsCodec.decodeSelectedLanguages(payload)
         legacyDeselectedSubtitleLanguages = DownloadsCodec.decodeDeselectedLanguages(payload)
         _offlineDownloadsHome.value = DownloadsCodec.decodeOfflineDownloadsHome(payload)
+        _subtitlesPerLanguage.value = DownloadsCodec.decodeSubtitlesPerLanguage(payload)
 
         var shouldPersistNormalized = false
         val unattendedLeaders = mutableSetOf<DownloadRef>()
@@ -1586,6 +1602,7 @@ object DownloadsRepository {
                 DownloadsCodec.decodeSelectedLanguages(payload),
                 DownloadsCodec.decodeDeselectedLanguages(payload),
                 DownloadsCodec.decodeOfflineDownloadsHome(payload),
+                DownloadsCodec.decodeSubtitlesPerLanguage(payload),
             ),
         )
     }
@@ -1653,6 +1670,7 @@ object DownloadsRepository {
                     _selectedSubtitleLanguages.value,
                     legacyDeselectedSubtitleLanguages,
                     _offlineDownloadsHome.value,
+                    _subtitlesPerLanguage.value,
                 ),
             )
         }
@@ -1761,6 +1779,7 @@ private data class StoredDownloadsPayload(
     // The ticked languages; null = never saved.
     val subtitleLanguages: List<String>? = null,
     val offlineDownloadsHome: Boolean = true,
+    val subtitlesPerLanguage: Int = DEFAULT_SUBTITLES_PER_LANGUAGE,
 )
 
 private object DownloadsCodec {
@@ -1795,11 +1814,17 @@ private object DownloadsCodec {
             json.decodeFromString<StoredDownloadsPayload>(payload).offlineDownloadsHome
         }.getOrDefault(true)
 
+    fun decodeSubtitlesPerLanguage(payload: String): Int =
+        runCatching {
+            json.decodeFromString<StoredDownloadsPayload>(payload).subtitlesPerLanguage
+        }.getOrDefault(DEFAULT_SUBTITLES_PER_LANGUAGE)
+
     fun encode(
         items: Collection<DownloadItem>,
         selectedSubtitleLanguages: Set<String>?,
         legacyDeselectedSubtitleLanguages: Set<String>,
         offlineDownloadsHome: Boolean,
+        subtitlesPerLanguage: Int,
     ): String =
         json.encodeToString(
             StoredDownloadsPayload(
@@ -1807,6 +1832,7 @@ private object DownloadsCodec {
                 deselectedSubtitleLanguages = legacyDeselectedSubtitleLanguages.toList().sorted(),
                 subtitleLanguages = selectedSubtitleLanguages?.toList()?.sorted(),
                 offlineDownloadsHome = offlineDownloadsHome,
+                subtitlesPerLanguage = subtitlesPerLanguage,
             ),
         )
 }

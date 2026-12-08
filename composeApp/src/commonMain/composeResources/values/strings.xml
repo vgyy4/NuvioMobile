@@ -1728,6 +1728,9 @@
     <string name="download_options_title">Download options</string>
     <string name="download_options_subtitles">Subtitles</string>
     <string name="download_options_subtitles_hint">Choose which languages to download with the video</string>
+    <string name="settings_playback_download_subtitles_per_language">Downloaded subtitles per language</string>
+    <string name="settings_playback_download_subtitles_per_language_description">How many subtitle files to save for each language when downloading. Add-ons such as OpenSubtitles can return many files per language; the first ones listed are kept.</string>
+    <string name="settings_playback_download_subtitles_all">All</string>
     <string name="download_options_builtin_note">Subtitles built into the video file are always kept. This list only covers extra subtitles from your add-ons.</string>
     <string name="download_options_download">Download</string>
     <string name="streams_open_external_player">Open in external player</string>
