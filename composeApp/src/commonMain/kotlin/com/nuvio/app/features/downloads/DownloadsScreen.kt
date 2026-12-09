@@ -191,6 +191,12 @@ fun DownloadsScreen(
         val known = first?.let { MetaDetailsRepository.peek(it.parentMetaType, it.parentMetaId) }
         selectedShowEpisodes.toDownloadedShowMeta(known)
     }
+    // Opening a show saves its episodes' descriptions, dates and runtimes (when the details can be
+    // loaded), so the cards are complete from then on, offline too.
+    LaunchedEffect(selectedShowId) {
+        val first = selectedShowEpisodes.firstOrNull() ?: return@LaunchedEffect
+        DownloadsRepository.fillEpisodeDetails(first.parentMetaType, first.parentMetaId)
+    }
     val selectedShowProgress = remember(watchProgressUiState.entries, selectedShowId) {
         selectedShowId?.let { showId -> watchProgressUiState.byVideoIdForContent(showId) }.orEmpty()
     }
@@ -582,12 +588,12 @@ private fun List<DownloadItem>.toDownloadedShowMeta(known: MetaDetails? = null):
                 title = item.episodeTitle?.trim()?.takeIf { it.isNotBlank() }
                     ?: details?.title?.takeIf { it.isNotBlank() }
                     ?: "Episode ${item.episodeNumber}",
-                released = details?.released,
+                released = item.episodeReleased ?: details?.released,
                 thumbnail = item.episodeThumbnail ?: details?.thumbnail,
                 season = item.seasonNumber,
                 episode = item.episodeNumber,
-                overview = details?.overview,
-                runtime = details?.runtime,
+                overview = item.episodeOverview ?: details?.overview,
+                runtime = item.episodeRuntimeMinutes ?: details?.runtime,
                 rating = details?.rating,
             )
         },

@@ -36,6 +36,10 @@ data class DownloadItem(
     val episodeNumber: Int? = null,
     val episodeTitle: String? = null,
     val episodeThumbnail: String? = null,
+    // Kept so the downloaded episode card shows what the details screen's card shows, offline too.
+    val episodeOverview: String? = null,
+    val episodeReleased: String? = null,
+    val episodeRuntimeMinutes: Int? = null,
     val streamTitle: String,
     val streamSubtitle: String? = null,
     val providerName: String,

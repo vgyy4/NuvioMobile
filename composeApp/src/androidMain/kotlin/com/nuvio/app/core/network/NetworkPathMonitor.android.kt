@@ -21,8 +21,11 @@ internal actual object NetworkPathMonitor {
         // keeps a switch from Wi-Fi to mobile data from looking like a loss of connection.
         fun hasConnection(): Boolean {
             val network = manager.activeNetwork ?: return false
-            return manager.getNetworkCapabilities(network)
-                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val capabilities = manager.getNetworkCapabilities(network) ?: return false
+            // INTERNET only says the network is meant to reach the internet; VALIDATED is the system's
+            // own check that it really does (it is false behind a dead router or a captive portal).
+            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         }
 
         return try {

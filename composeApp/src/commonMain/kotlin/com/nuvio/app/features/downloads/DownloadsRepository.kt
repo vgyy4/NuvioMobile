@@ -1,6 +1,7 @@
 package com.nuvio.app.features.downloads
 
 import com.nuvio.app.core.network.NetworkStatusRepository
+import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
@@ -157,6 +158,43 @@ object DownloadsRepository {
         if (_subtitlesPerLanguage.value == normalized) return
         _subtitlesPerLanguage.value = normalized
         persist()
+    }
+
+    /**
+     * Saves the description, release date and runtime of the downloaded episodes of one show, from
+     * the show's details (cached or fetched), so their cards look like the details screen's even
+     * offline. Does nothing when everything is already saved or the details can't be loaded.
+     */
+    suspend fun fillEpisodeDetails(parentMetaType: String, parentMetaId: String) {
+        ensureLoaded()
+        fun needsDetails(item: DownloadItem) =
+            item.parentMetaId == parentMetaId && item.isEpisode && item.episodeOverview == null
+        if (_uiState.value.items.none(::needsDetails)) return
+        val meta = MetaDetailsRepository.peek(parentMetaType, parentMetaId)
+            ?: runCatching { MetaDetailsRepository.fetch(parentMetaType, parentMetaId) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+            ?: return
+        val changed = updateItems { items ->
+            var hit = false
+            val updated = items.map { item ->
+                if (!needsDetails(item)) return@map item
+                val video = meta.videos.firstOrNull {
+                    it.season == item.seasonNumber && it.episode == item.episodeNumber
+                } ?: return@map item
+                if (video.overview.isNullOrBlank() && video.released == null && video.runtime == null) {
+                    return@map item
+                }
+                hit = true
+                item.copy(
+                    episodeOverview = video.overview?.takeIf { it.isNotBlank() },
+                    episodeReleased = video.released,
+                    episodeRuntimeMinutes = video.runtime,
+                )
+            }
+            if (hit) updated else null
+        }
+        if (changed) persist()
     }
 
     fun setOfflineDownloadsHome(enabled: Boolean) {
