@@ -37,7 +37,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.i18n.localizedByteUnit
 import com.nuvio.app.core.network.NetworkStatusRepository
@@ -47,7 +49,10 @@ import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.PosterZoomAnchor
 import com.nuvio.app.core.ui.PosterZoomAnchorHolder
+import com.nuvio.app.features.details.DetailContentLayout
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.detailContentLayout
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaVideo
@@ -179,12 +184,20 @@ fun DownloadsScreen(
             completedEpisodes.filter { it.parentMetaId == showId }
         }.orEmpty()
     }
-    val selectedShowMeta = remember(selectedShowEpisodes) { selectedShowEpisodes.toDownloadedShowMeta() }
+    val selectedShowMeta = remember(selectedShowEpisodes) {
+        // When the show's details were opened before, its episode descriptions, runtimes and dates
+        // are still known: the cards then show the same as on the details screen.
+        val first = selectedShowEpisodes.firstOrNull()
+        val known = first?.let { MetaDetailsRepository.peek(it.parentMetaType, it.parentMetaId) }
+        selectedShowEpisodes.toDownloadedShowMeta(known)
+    }
     val selectedShowProgress = remember(watchProgressUiState.entries, selectedShowId) {
         selectedShowId?.let { showId -> watchProgressUiState.byVideoIdForContent(showId) }.orEmpty()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // The same layout rules as the details screen, so the episode cards come out the same size.
+        val detailLayout = detailContentLayout(maxWidth, maxHeight)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -308,6 +321,7 @@ fun DownloadsScreen(
                         watchedKeys = watchedUiState.watchedKeys,
                         episodeCardStyle = metaScreenSettings.episodeCardStyle,
                         blurUnwatchedEpisodes = metaScreenSettings.blurUnwatchedEpisodes,
+                        layout = detailLayout,
                         onOpenDownload = onOpenDownload,
                         onEpisodeLongPress = { episode -> openMenu(DownloadsMenuTarget.Episode(episode)) },
                     )
@@ -481,6 +495,7 @@ private fun LazyListScope.downloadsShowContent(
     watchedKeys: Set<String>,
     episodeCardStyle: MetaEpisodeCardStyle,
     blurUnwatchedEpisodes: Boolean,
+    layout: DetailContentLayout,
     onOpenDownload: (DownloadItem) -> Unit,
     onEpisodeLongPress: (DownloadItem) -> Unit,
 ) {
@@ -505,13 +520,24 @@ private fun LazyListScope.downloadsShowContent(
     // The episode section of the details screen (season selector, Horizontal or List cards), fed
     // with the downloaded episodes only.
     item(key = "downloads-show-episodes") {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val contentHorizontalPadding = if (maxWidth >= 600.dp) 32.dp else 18.dp
+        val contentHorizontalPadding = layout.horizontalPadding
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = contentHorizontalPadding)
+                .padding(bottom = 20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = contentHorizontalPadding)
-                    .padding(bottom = 20.dp),
+                    .then(
+                        if (layout.sectionsMaxWidth == Dp.Unspecified) {
+                            Modifier
+                        } else {
+                            Modifier.widthIn(max = layout.sectionsMaxWidth)
+                        },
+                    ),
             ) {
                 DetailSeriesContent(
                     meta = meta,
@@ -537,7 +563,7 @@ private fun List<DownloadItem>.downloadFor(video: MetaVideo): DownloadItem? =
     firstOrNull { it.seasonNumber == video.season && it.episodeNumber == video.episode }
 
 /** The downloaded episodes of one show as a series [MetaDetails]; the episodes are its only content. */
-private fun List<DownloadItem>.toDownloadedShowMeta(): MetaDetails? {
+private fun List<DownloadItem>.toDownloadedShowMeta(known: MetaDetails? = null): MetaDetails? {
     val episodes = filter(DownloadItem::isEpisode).sortedForSeriesDownloads()
     val first = episodes.firstOrNull() ?: return null
     return MetaDetails(
@@ -548,13 +574,21 @@ private fun List<DownloadItem>.toDownloadedShowMeta(): MetaDetails? {
         background = episodes.firstNotNullOfOrNull { it.background },
         logo = episodes.firstNotNullOfOrNull { it.logo },
         videos = episodes.map { item ->
+            val details = known?.videos?.firstOrNull {
+                it.season == item.seasonNumber && it.episode == item.episodeNumber
+            }
             MetaVideo(
                 id = item.videoId,
                 title = item.episodeTitle?.trim()?.takeIf { it.isNotBlank() }
+                    ?: details?.title?.takeIf { it.isNotBlank() }
                     ?: "Episode ${item.episodeNumber}",
-                thumbnail = item.episodeThumbnail,
+                released = details?.released,
+                thumbnail = item.episodeThumbnail ?: details?.thumbnail,
                 season = item.seasonNumber,
                 episode = item.episodeNumber,
+                overview = details?.overview,
+                runtime = details?.runtime,
+                rating = details?.rating,
             )
         },
     )

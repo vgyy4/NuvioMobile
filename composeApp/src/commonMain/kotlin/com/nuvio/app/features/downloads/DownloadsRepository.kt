@@ -1,5 +1,6 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
@@ -115,8 +116,18 @@ object DownloadsRepository {
     private var nextDownloadOrdinal = 0L
 
     fun ensureLoaded() {
+        // Lets the network check tell a busy link from a lost one (see NetworkStatusRepository).
+        NetworkStatusRepository.transferActivitySignal = ::hasRecentTransferProgress
         if (hasLoaded) return
         loadFromDisk()
+    }
+
+    /** True while a download has made progress within the last few seconds. */
+    private fun hasRecentTransferProgress(): Boolean {
+        val now = DownloadsClock.nowEpochMs()
+        return _uiState.value.items.any {
+            it.status == DownloadStatus.Downloading && now - it.updatedAtEpochMs <= TRANSFER_ACTIVITY_WINDOW_MS
+        }
     }
 
     fun onProfileChanged() {
@@ -1712,6 +1723,7 @@ object DownloadsRepository {
 
 private const val PROGRESS_PERSIST_INTERVAL_MS = 2_000L
 private const val ORPHAN_SWEEP_DELAY_MS = 20_000L
+private const val TRANSFER_ACTIVITY_WINDOW_MS = 15_000L
 private const val P2P_START_TIMEOUT_MS = 3L * 60L * 1_000L
 // A torrent transfer that fails (stalled piece, dropped local connection) is retried this often,
 // each time after a longer pause, resuming from the partial file.

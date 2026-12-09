@@ -1059,10 +1059,11 @@ fun MetaDetailsScreen(
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val colorScheme = MaterialTheme.colorScheme
-                    val useTabletLayout = minOf(maxWidth, maxHeight) >= 600.dp
+                    val detailLayout = detailContentLayout(maxWidth, maxHeight)
+                    val useTabletLayout = detailLayout.useTabletLayout
                     val screenHeight = maxHeight
-                    val isTablet = useTabletLayout || maxWidth >= 720.dp
-                    val contentHorizontalPadding = if (isTablet) 32.dp else 18.dp
+                    val isTablet = detailLayout.isTablet
+                    val contentHorizontalPadding = detailLayout.horizontalPadding
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
                     val backgroundMode = metaScreenSettingsUiState.backgroundMode
@@ -2755,6 +2756,34 @@ private val tabletHeroSectionKeys = setOf(
     MetaScreenSectionKey.ACTIONS,
     MetaScreenSectionKey.OVERVIEW,
 )
+
+/**
+ * How the details screen lays its sections out for a screen of this size. The downloaded series
+ * screen reads the same values, so its episode cards get the same width (and therefore the same
+ * size) as on the details screen.
+ */
+internal class DetailContentLayout(
+    val useTabletLayout: Boolean,
+    val isTablet: Boolean,
+    val horizontalPadding: Dp,
+    /** The widest the sections may be on the details screen; [Dp.Unspecified] when they use the full width. */
+    val sectionsMaxWidth: Dp,
+)
+
+internal fun detailContentLayout(maxWidth: Dp, maxHeight: Dp): DetailContentLayout {
+    val useTabletLayout = minOf(maxWidth, maxHeight) >= 600.dp
+    val isTablet = useTabletLayout || maxWidth >= 720.dp
+    return DetailContentLayout(
+        useTabletLayout = useTabletLayout,
+        isTablet = isTablet,
+        horizontalPadding = if (isTablet) 32.dp else 18.dp,
+        sectionsMaxWidth = if (isTablet && !useTabletLayout) {
+            detailTabletContentMaxWidth(maxWidth, isTablet)
+        } else {
+            Dp.Unspecified
+        },
+    )
+}
 
 private fun detailTabletContentMaxWidth(maxWidth: Dp, isTablet: Boolean): Dp =
     if (!isTablet) {

@@ -1547,11 +1547,13 @@ internal fun MainAppContent(
                             libraryDisintegrationRequests.current,
                             continueWatchingDisintegrationRequests.current,
                             requestedSettingsPageName,
-                            offlineDownloadsEnabled && networkStatusUiState.isOfflineLike && completedDownloads.isNotEmpty(),
+                            offlineDownloadsEnabled && networkStatusUiState.isNoInternet && completedDownloads.isNotEmpty(),
                         ) {
                             AppTabState(
+                                // Only without internet: when just Nuvio's servers are unreachable the
+                                // add-ons still deliver the home screen.
                                 offlineDownloadsHome = offlineDownloadsEnabled &&
-                                    networkStatusUiState.isOfflineLike &&
+                                    networkStatusUiState.isNoInternet &&
                                     completedDownloads.isNotEmpty(),
                                 searchListState = searchListState,
                                 homeContentGeneration = appContentGeneration,

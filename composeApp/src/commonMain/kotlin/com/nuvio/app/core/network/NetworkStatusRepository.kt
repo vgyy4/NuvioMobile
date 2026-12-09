@@ -37,6 +37,10 @@ data class NetworkStatusUiState(
 
     val isOfflineLike: Boolean
         get() = condition == NetworkCondition.NoInternet || condition == NetworkCondition.ServersUnreachable
+
+    /** The device itself has no internet (as opposed to Nuvio's own servers being unreachable). */
+    val isNoInternet: Boolean
+        get() = condition == NetworkCondition.NoInternet
 }
 
 @Composable
@@ -57,6 +61,11 @@ fun NetworkCondition.messageForEmptyState(): String =
 
 object NetworkStatusRepository {
     private const val REQUEST_TIMEOUT_MS = 4_500L
+    // A second look before declaring the connection lost waits longer for an answer: a busy link
+    // (downloads, streaming) can delay a tiny probe by many seconds without being down.
+    private const val CONFIRM_REQUEST_TIMEOUT_MS = 10_000L
+    private const val OFFLINE_RECHECK_BASE_DELAY_MS = 8_000L
+    private const val OFFLINE_RECHECK_MAX_DELAY_MS = 30_000L
     private const val FOREGROUND_REFRESH_DELAY_MS = 6_000L
     private const val FOREGROUND_FAILURE_CONFIRM_DELAY_MS = 2_000L
     private const val NATIVE_FIRST_REPORT_TIMEOUT_MS = 5_000L
@@ -76,6 +85,19 @@ object NetworkStatusRepository {
     private var pendingProbeAfterCurrent = false
     private var pendingProbeConfirmFailures = false
     private var foregroundRefreshJob: Job? = null
+    private var offlineRecheckJob: Job? = null
+    private var offlineRechecks = 0
+
+    /**
+     * Whether the app is transferring data right now (a download making progress). A probe that
+     * fails while this is true says nothing about the connection: the link is busy, not down.
+     * Set by the downloads; null means no such signal.
+     */
+    var transferActivitySignal: (() -> Boolean)? = null
+
+    // What the system listener last said, if it said anything.
+    @kotlin.concurrent.Volatile
+    private var pathConnected: Boolean? = null
 
     fun ensureStarted() {
         if (started) return
@@ -103,6 +125,7 @@ object NetworkStatusRepository {
 
     private fun onNetworkPathChanged(connected: Boolean) {
         nativeReportSeen = true
+        pathConnected = connected
         // The system listener works after all: no fallback needed.
         fallbackJob?.cancel()
         fallbackJob = null
@@ -187,21 +210,48 @@ object NetworkStatusRepository {
         }
 
         val previousCondition = _uiState.value.condition
-        var nextCondition = probeCondition()
-        if (
-            confirmFailures &&
-            previousCondition == NetworkCondition.Online &&
-            nextCondition.isOfflineLike()
-        ) {
+        var nextCondition = probeCondition(REQUEST_TIMEOUT_MS)
+        if (nextCondition.isOfflineLike() && !previousCondition.isOfflineLike()) {
+            // Not offline before: never switch on one failed probe. Look again, more patiently.
             delay(FOREGROUND_FAILURE_CONFIRM_DELAY_MS)
-            nextCondition = probeCondition()
+            nextCondition = probeCondition(CONFIRM_REQUEST_TIMEOUT_MS)
+        }
+        if (nextCondition.isOfflineLike() && pathConnected != false && transferActivityRecently()) {
+            // The system says there is a network and data is moving right now (a download is
+            // making progress): the probes only lost against that traffic.
+            nextCondition = NetworkCondition.Online
         }
 
         _uiState.value = NetworkStatusUiState(condition = nextCondition)
+        scheduleOfflineRecheck(nextCondition)
     }
 
-    private suspend fun probeCondition(): NetworkCondition {
-        val internetReachable = probePublicInternet()
+    private fun transferActivityRecently(): Boolean =
+        runCatching { transferActivitySignal?.invoke() == true }.getOrDefault(false)
+
+    /**
+     * While offline, the system listener only reports when the network changes, so a wrong "offline"
+     * (a probe lost to a busy link) would stay forever. Check again every few seconds, backing off,
+     * until the connection is confirmed.
+     */
+    private fun scheduleOfflineRecheck(condition: NetworkCondition) {
+        offlineRecheckJob?.cancel()
+        if (!condition.isOfflineLike()) {
+            offlineRechecks = 0
+            offlineRecheckJob = null
+            return
+        }
+        val wait = (OFFLINE_RECHECK_BASE_DELAY_MS shl minOf(offlineRechecks, 2))
+            .coerceAtMost(OFFLINE_RECHECK_MAX_DELAY_MS)
+        offlineRechecks += 1
+        offlineRecheckJob = scope.launch {
+            delay(wait)
+            requestRefresh(force = true)
+        }
+    }
+
+    private suspend fun probeCondition(timeoutMs: Long): NetworkCondition {
+        val internetReachable = probePublicInternet(timeoutMs)
         if (!internetReachable) {
             return NetworkCondition.NoInternet
         }
@@ -210,6 +260,7 @@ object NetworkStatusRepository {
             probeReachable(
                 url = url,
                 headers = mapOf("apikey" to ServerConfigurationRepository.active.value.publishableKey),
+                timeoutMs = timeoutMs,
             )
         }
         if (!supabaseReachable) {
@@ -219,14 +270,16 @@ object NetworkStatusRepository {
         return NetworkCondition.Online
     }
 
-    private suspend fun probePublicInternet(): Boolean =
-        probeReachable(PUBLIC_PROBE_PRIMARY) || probeReachable(PUBLIC_PROBE_FALLBACK)
+    private suspend fun probePublicInternet(timeoutMs: Long): Boolean =
+        probeReachable(PUBLIC_PROBE_PRIMARY, timeoutMs = timeoutMs) ||
+            probeReachable(PUBLIC_PROBE_FALLBACK, timeoutMs = timeoutMs)
 
     private suspend fun probeReachable(
         url: String,
         headers: Map<String, String> = emptyMap(),
+        timeoutMs: Long = REQUEST_TIMEOUT_MS,
     ): Boolean {
-        val response = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
+        val response = withTimeoutOrNull(timeoutMs) {
             runCatching {
                 httpRequestRaw(
                     method = "GET",
