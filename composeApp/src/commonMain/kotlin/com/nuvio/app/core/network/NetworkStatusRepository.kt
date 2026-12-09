@@ -64,12 +64,9 @@ object NetworkStatusRepository {
     // A second look before declaring the connection lost waits longer for an answer: a busy link
     // (downloads, streaming) can delay a tiny probe by many seconds without being down.
     private const val CONFIRM_REQUEST_TIMEOUT_MS = 10_000L
-    private const val OFFLINE_RECHECK_BASE_DELAY_MS = 8_000L
-    private const val OFFLINE_RECHECK_MAX_DELAY_MS = 30_000L
     private const val FOREGROUND_REFRESH_DELAY_MS = 6_000L
     private const val FOREGROUND_FAILURE_CONFIRM_DELAY_MS = 2_000L
     private const val NATIVE_FIRST_REPORT_TIMEOUT_MS = 5_000L
-    private const val OFFLINE_VERIFY_DELAY_MS = 2_500L
     private const val FALLBACK_OFFLINE_BASE_DELAY_MS = 10_000L
     private const val FALLBACK_OFFLINE_MAX_DELAY_MS = 60_000L
     private const val FALLBACK_ONLINE_DELAY_MS = 90_000L
@@ -85,8 +82,6 @@ object NetworkStatusRepository {
     private var pendingProbeAfterCurrent = false
     private var pendingProbeConfirmFailures = false
     private var foregroundRefreshJob: Job? = null
-    private var offlineRecheckJob: Job? = null
-    private var offlineRechecks = 0
 
     /**
      * Whether the app is transferring data right now (a download making progress). A probe that
@@ -102,27 +97,35 @@ object NetworkStatusRepository {
     fun ensureStarted() {
         if (started) return
         started = true
-        // The system tells us when the connection comes or goes, so normally nothing polls. If
-        // that listener cannot be set up, or never reports anything, a bounded fallback takes over.
+        // The system tells us when the connection comes or goes, so while that works nothing is
+        // checked in the background. Only if the listener cannot be set up, or never reports
+        // anything, a bounded fallback takes over.
         val listening = runCatching { NetworkPathMonitor.start(::onNetworkPathChanged) }.getOrDefault(false)
         if (listening) {
             // A working system listener reports the current state right away. Silence means it is
             // not working.
             scope.launch {
                 delay(NATIVE_FIRST_REPORT_TIMEOUT_MS)
-                if (!nativeReportSeen) startFallbackChecks()
+                if (!nativeReportSeen) {
+                    startFallbackChecks()
+                    requestRefresh(force = true)
+                }
             }
         } else {
             startFallbackChecks()
+            requestRefresh(force = true)
         }
-        requestRefresh(force = true)
     }
 
     @kotlin.concurrent.Volatile
     private var nativeReportSeen = false
-    private var offlineVerifyJob: Job? = null
     private var fallbackJob: Job? = null
 
+    /**
+     * The system's word is final: no probes. A network without working internet (a dead router, a
+     * captive portal) is already reported as "not connected" by the system on Android; on iOS a
+     * path only says a route exists.
+     */
     private fun onNetworkPathChanged(connected: Boolean) {
         nativeReportSeen = true
         pathConnected = connected
@@ -130,21 +133,13 @@ object NetworkStatusRepository {
         fallbackJob?.cancel()
         fallbackJob = null
 
+        val current = _uiState.value.condition
         if (!connected) {
-            // No network at all: nothing to probe, switch immediately.
-            _uiState.value = NetworkStatusUiState(condition = NetworkCondition.NoInternet)
-            // One confirming check shortly after, in case the report was wrong (for example a
-            // path that is "unsatisfied" while a VPN still works). It runs once, not repeatedly.
-            offlineVerifyJob?.cancel()
-            offlineVerifyJob = scope.launch {
-                delay(OFFLINE_VERIFY_DELAY_MS)
-                requestRefresh(force = true)
+            if (current != NetworkCondition.NoInternet) {
+                _uiState.value = NetworkStatusUiState(condition = NetworkCondition.NoInternet)
             }
-        } else {
-            offlineVerifyJob?.cancel()
-            // A network is available again: confirm once that the internet is really reachable
-            // (a captive portal or a dead router would still count as a "path").
-            requestRefresh(force = true)
+        } else if (current != NetworkCondition.Online && current != NetworkCondition.ServersUnreachable) {
+            _uiState.value = NetworkStatusUiState(condition = NetworkCondition.Online)
         }
     }
 
@@ -173,6 +168,8 @@ object NetworkStatusRepository {
 
     fun requestForegroundRefresh() {
         ensureStarted()
+        // The system listener keeps the state current, also across the app being in the background.
+        if (nativeReportSeen) return
         foregroundRefreshJob?.cancel()
         foregroundRefreshJob = scope.launch {
             delay(FOREGROUND_REFRESH_DELAY_MS)
@@ -222,33 +219,16 @@ object NetworkStatusRepository {
             nextCondition = NetworkCondition.Online
         }
 
+        if (nextCondition == NetworkCondition.NoInternet && pathConnected == true) {
+            // The system says the internet works, so what failed to answer is a server, not the device.
+            nextCondition = NetworkCondition.ServersUnreachable
+        }
+
         _uiState.value = NetworkStatusUiState(condition = nextCondition)
-        scheduleOfflineRecheck(nextCondition)
     }
 
     private fun transferActivityRecently(): Boolean =
         runCatching { transferActivitySignal?.invoke() == true }.getOrDefault(false)
-
-    /**
-     * While offline, the system listener only reports when the network changes, so a wrong "offline"
-     * (a probe lost to a busy link) would stay forever. Check again every few seconds, backing off,
-     * until the connection is confirmed.
-     */
-    private fun scheduleOfflineRecheck(condition: NetworkCondition) {
-        offlineRecheckJob?.cancel()
-        if (!condition.isOfflineLike()) {
-            offlineRechecks = 0
-            offlineRecheckJob = null
-            return
-        }
-        val wait = (OFFLINE_RECHECK_BASE_DELAY_MS shl minOf(offlineRechecks, 2))
-            .coerceAtMost(OFFLINE_RECHECK_MAX_DELAY_MS)
-        offlineRechecks += 1
-        offlineRecheckJob = scope.launch {
-            delay(wait)
-            requestRefresh(force = true)
-        }
-    }
 
     private suspend fun probeCondition(timeoutMs: Long): NetworkCondition {
         val internetReachable = probePublicInternet(timeoutMs)
