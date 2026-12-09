@@ -33,6 +33,19 @@ internal data class SeasonDownloadBatch(
     val downloadSubtitles: Boolean,
     val subtitleLanguages: List<String>,
     val episodes: List<SeasonBatchEpisode>,
+    /**
+     * Sources already found for episodes (by video id), used as they are. An episode without one
+     * gets the release matching [template], looked up when its turn comes.
+     */
+    val sources: Map<String, StreamItem> = emptyMap(),
+)
+
+/** What [SeasonDownloadCoordinator.findSources] found for a list of episodes. */
+internal class SeasonSourceCheck(
+    /** The source to download for each episode that has one, by video id. */
+    val found: Map<String, StreamItem>,
+    /** Episodes with no matching source (episodes that need none, because they are already downloaded, are not here). */
+    val missing: List<SeasonBatchEpisode>,
 )
 
 /**
@@ -50,6 +63,48 @@ internal object SeasonDownloadCoordinator {
 
     private const val LOOKUP_TIMEOUT_MS = 60_000L
     private const val LOOKUP_POLL_MS = 400L
+
+    /**
+     * Looks up the sources of [episodes] and picks, for each, the release that matches [template]
+     * (see [chooseMatchingSource]). Episodes this profile already has, or can share from another
+     * profile, need no source and are in neither list. Takes a while for a long season: the lookups
+     * are made one episode at a time.
+     */
+    suspend fun findSources(
+        contentType: String,
+        parentMetaId: String,
+        template: StreamItem,
+        episodes: List<SeasonBatchEpisode>,
+    ): SeasonSourceCheck = mutex.withLock {
+        DownloadsRepository.ensureLoaded()
+        val found = LinkedHashMap<String, StreamItem>()
+        val missing = mutableListOf<SeasonBatchEpisode>()
+        try {
+            for (episode in episodes) {
+                val logicalKey = "${parentMetaId.trim()}|${episode.season}|${episode.episode}"
+                if (DownloadsRepository.uiState.value.items.any { it.logicalContentKey == logicalKey }) continue
+                val sharedElsewhere = DownloadsRepository.findOtherProfileDownload(
+                    parentMetaId = parentMetaId,
+                    seasonNumber = episode.season,
+                    episodeNumber = episode.episode,
+                    stream = null,
+                ) != null
+                if (sharedElsewhere) continue
+                val candidates = try {
+                    lookUpSources(contentType, episode)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                val chosen = chooseMatchingSource(template, candidates)
+                if (chosen != null) found[episode.videoId] = chosen else missing += episode
+            }
+        } finally {
+            PlayerStreamsRepository.clearEpisodeStreams()
+        }
+        SeasonSourceCheck(found = found, missing = missing)
+    }
 
     fun start(batch: SeasonDownloadBatch) {
         if (batch.episodes.isEmpty()) return
@@ -119,8 +174,9 @@ internal object SeasonDownloadCoordinator {
         )
         if (shared) return EpisodeOutcome.SharedFromOtherProfile
 
-        val candidates = lookUpSources(batch, episode)
-        val chosen = chooseMatchingSource(batch.template, candidates) ?: return EpisodeOutcome.NoSource
+        val chosen = batch.sources[episode.videoId]
+            ?: chooseMatchingSource(batch.template, lookUpSources(batch.contentType, episode))
+            ?: return EpisodeOutcome.NoSource
 
         val target = if (DirectDebridPlaybackResolver.shouldResolveToPlayableStream(chosen)) {
             when (
@@ -161,9 +217,9 @@ internal object SeasonDownloadCoordinator {
         }
     }
 
-    private suspend fun lookUpSources(batch: SeasonDownloadBatch, episode: SeasonBatchEpisode): List<StreamItem> {
+    private suspend fun lookUpSources(contentType: String, episode: SeasonBatchEpisode): List<StreamItem> {
         PlayerStreamsRepository.loadEpisodeStreams(
-            type = batch.contentType,
+            type = contentType,
             videoId = episode.videoId,
             season = episode.season,
             episode = episode.episode,

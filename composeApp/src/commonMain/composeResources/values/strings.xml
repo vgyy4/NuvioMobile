@@ -1716,6 +1716,17 @@
     <string name="season_download_prompt_message">%1$d of %2$d episodes are already watched. Download them too?</string>
     <string name="season_download_prompt_all">All %1$d episodes</string>
     <string name="season_download_prompt_unwatched">Unwatched only (%1$d)</string>
+    <string name="season_download_episode_with_title">%1$d. %2$s</string>
+    <string name="season_download_episode">Episode %1$d</string>
+    <string name="season_download_episodes_title">Choose episodes</string>
+    <string name="season_download_episodes_select_all">All episodes</string>
+    <string name="season_download_episodes_hint">Choose which episodes of the season to download</string>
+    <string name="season_download_missing_title">Source not available for every episode</string>
+    <string name="season_download_missing_message">The source you picked isn’t available for these episodes. Choose a source for them.</string>
+    <string name="season_download_missing_choose">Choose source</string>
+    <string name="season_download_missing_banner">Choose a source for episodes: %1$s</string>
+    <string name="season_download_checking_title">Checking sources</string>
+    <string name="season_download_checking_message">Checking that all episodes have sources…</string>
     <string name="season_download_summary">Season download: %1$d started, %2$d without a matching source, %3$d already downloaded</string>
     <string name="season_download_shared_one">1 episode was already downloaded in another profile and shared</string>
     <string name="season_download_shared_many">%1$d episodes were already downloaded in another profile and shared</string>

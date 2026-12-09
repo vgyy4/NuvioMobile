@@ -178,11 +178,91 @@ fun StreamsScreen(
     var preparingDownload by remember { mutableStateOf(false) }
     var preparingDownloadJob by remember { mutableStateOf<Deferred<Boolean>?>(null) }
 
+    // Season downloads: which episodes to download, the sources found for them, and the episodes
+    // the picked source is not available for (waiting for the user to pick another one).
+    var seasonEpisodesPrompt by remember { mutableStateOf<SeasonEpisodesPrompt?>(null) }
+    var seasonMissingPrompt by remember { mutableStateOf<SeasonMissingSourcePrompt?>(null) }
+    var checkingSeasonSources by remember { mutableStateOf(false) }
+    var seasonPlan by remember { mutableStateOf<SeasonDownloadPlan?>(null) }
+
+    // Plans a season download once a source was picked: asks which episodes to download, checks
+    // that [picked] is available for all of them, and if it is not, asks the user to pick a source
+    // for the rest (the next pick comes back here and checks those episodes again). Returns the
+    // plan once every chosen episode has a source, or null when the download must not go on yet
+    // (cancelled, or waiting for another source).
+    suspend fun planSeasonDownload(picked: StreamItem): SeasonDownloadPlan? {
+        val earlier = seasonPlan
+        val chosen: List<SeasonBatchEpisode>
+        val currentStream: StreamItem?
+        var sources: Map<String, StreamItem>
+        var pending: List<SeasonBatchEpisode>
+        if (earlier == null) {
+            val current = SeasonBatchEpisode(
+                videoId = videoId,
+                season = seasonNumber ?: 0,
+                episode = episodeNumber ?: 0,
+                title = episodeTitle,
+                thumbnail = episodeThumbnail,
+            )
+            val prompt = SeasonEpisodesPrompt(listOf(current) + seasonBatch)
+            seasonEpisodesPrompt = prompt
+            val answer = try {
+                prompt.answer.await()
+            } finally {
+                seasonEpisodesPrompt = null
+            }
+            // Dismissing the question cancels the download.
+            chosen = answer?.takeIf { it.isNotEmpty() } ?: return null
+            // The picked source is for this screen's episode; the others are matched to it below.
+            currentStream = picked.takeIf { chosen.any { it.videoId == videoId } }
+            sources = emptyMap()
+            pending = chosen.filter { it.videoId != videoId }
+        } else {
+            chosen = earlier.chosen
+            currentStream = earlier.currentStream
+            sources = earlier.sources
+            pending = earlier.missing
+        }
+
+        if (pending.isNotEmpty()) {
+            checkingSeasonSources = true
+            val check = try {
+                SeasonDownloadCoordinator.findSources(
+                    contentType = type,
+                    parentMetaId = parentMetaId,
+                    template = picked,
+                    episodes = pending,
+                )
+            } finally {
+                checkingSeasonSources = false
+            }
+            sources = sources + check.found
+            pending = check.missing
+        }
+        if (pending.isNotEmpty()) {
+            val prompt = SeasonMissingSourcePrompt(pending)
+            seasonMissingPrompt = prompt
+            val chooseSource = try {
+                prompt.answer.await()
+            } finally {
+                seasonMissingPrompt = null
+            }
+            seasonPlan = if (chooseSource) SeasonDownloadPlan(chosen, currentStream, sources, pending) else null
+            return null
+        }
+        seasonPlan = null
+        return SeasonDownloadPlan(chosen, currentStream, sources, emptyList())
+    }
+
     // Starts the download of [stream]: resolves debrid links, asks which extras to download with
     // the video, then queues it. Returns true if the download was started. The screen's scope is
     // cancelled when it goes away, so callers that leave wait for the result first.
-    suspend fun prepareAndEnqueueDownload(stream: StreamItem): Boolean {
-        val target: StreamItem = if (DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)) {
+    suspend fun prepareAndEnqueueDownload(pickedStream: StreamItem): Boolean {
+        val plan = if (seasonBatch.isNotEmpty()) planSeasonDownload(pickedStream) ?: return false else null
+        // With a season, the episode of this screen may have been left out of the chosen ones.
+        val downloadCurrent = plan == null || plan.currentStream != null
+        val stream = plan?.currentStream ?: pickedStream
+        val target: StreamItem = if (downloadCurrent && DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)) {
             val resolved = DirectDebridPlaybackResolver.resolveToPlayableStream(
                 stream = stream,
                 season = seasonNumber,
@@ -203,7 +283,7 @@ fun StreamsScreen(
         // again. The same source is shared silently; a different one is asked about first.
         var sharing = DownloadSharingMode.IfSameSource
         var shareExisting = false
-        val otherProfileDownload = DownloadsRepository.findOtherProfileDownload(
+        val otherProfileDownload = if (!downloadCurrent) null else DownloadsRepository.findOtherProfileDownload(
             parentMetaId = parentMetaId,
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
@@ -261,30 +341,36 @@ fun StreamsScreen(
         // make: keep subtitles on, so whatever the add-ons return when the download starts is saved.
         val downloadSubtitles = shareExisting || available.isEmpty() || chosenSubtitles.isNotEmpty()
 
-        val result = DownloadsRepository.enqueueFromStream(
-            contentType = type,
-            videoId = videoId,
-            parentMetaId = parentMetaId,
-            parentMetaType = parentMetaType,
-            title = title,
-            logo = logo,
-            poster = poster,
-            background = background,
-            seasonNumber = seasonNumber,
-            episodeNumber = episodeNumber,
-            episodeTitle = episodeTitle,
-            episodeThumbnail = episodeThumbnail,
-            stream = target,
-            downloadSubtitles = downloadSubtitles,
-            // Empty means "every language": used when all of them were kept.
-            subtitleLanguages = if (chosenSubtitles.size == available.size) emptyList() else chosenSubtitles,
-            sharing = sharing,
-        )
-        NuvioToastController.show(result.toastMessage())
-        val started = result == DownloadEnqueueResult.Started ||
-            result == DownloadEnqueueResult.Replaced ||
-            result == DownloadEnqueueResult.SharedExisting
-        if (started && seasonBatch.isNotEmpty()) {
+        val started: Boolean
+        if (downloadCurrent) {
+            val result = DownloadsRepository.enqueueFromStream(
+                contentType = type,
+                videoId = videoId,
+                parentMetaId = parentMetaId,
+                parentMetaType = parentMetaType,
+                title = title,
+                logo = logo,
+                poster = poster,
+                background = background,
+                seasonNumber = seasonNumber,
+                episodeNumber = episodeNumber,
+                episodeTitle = episodeTitle,
+                episodeThumbnail = episodeThumbnail,
+                stream = target,
+                downloadSubtitles = downloadSubtitles,
+                // Empty means "every language": used when all of them were kept.
+                subtitleLanguages = if (chosenSubtitles.size == available.size) emptyList() else chosenSubtitles,
+                sharing = sharing,
+            )
+            NuvioToastController.show(result.toastMessage())
+            started = result == DownloadEnqueueResult.Started ||
+                result == DownloadEnqueueResult.Replaced ||
+                result == DownloadEnqueueResult.SharedExisting
+        } else {
+            // This episode was not chosen; the season's summary toast reports the others.
+            started = true
+        }
+        if (started && plan != null) {
             // The rest of the season: same release as the one just picked, same subtitle choice.
             SeasonDownloadCoordinator.start(
                 SeasonDownloadBatch(
@@ -295,10 +381,11 @@ fun StreamsScreen(
                     logo = logo,
                     poster = poster,
                     background = background,
-                    template = target,
+                    template = pickedStream,
                     downloadSubtitles = downloadSubtitles,
                     subtitleLanguages = if (chosenSubtitles.size == available.size) emptyList() else chosenSubtitles,
-                    episodes = seasonBatch,
+                    episodes = plan.chosen.filter { it.videoId != videoId },
+                    sources = plan.sources,
                 ),
             )
         }
@@ -321,9 +408,16 @@ fun StreamsScreen(
         return job
     }
 
+    seasonEpisodesPrompt?.let { SeasonEpisodesDialog(it) }
+    seasonMissingPrompt?.let { SeasonMissingSourceDialog(it) }
+    if (checkingSeasonSources) {
+        SeasonSourceCheckDialog(onDismiss = { preparingDownloadJob?.cancel() })
+    }
     optionsPrompt?.let { DownloadOptionsDialog(it) }
     sharedDownloadPrompt?.let { SharedDownloadDialog(it) }
-    if (preparingDownload && optionsPrompt == null && sharedDownloadPrompt == null) {
+    if (preparingDownload && optionsPrompt == null && sharedDownloadPrompt == null &&
+        seasonEpisodesPrompt == null && seasonMissingPrompt == null && !checkingSeasonSources
+    ) {
         DownloadPreparingDialog(onDismiss = { preparingDownloadJob?.cancel() })
     }
 
@@ -478,6 +572,17 @@ fun StreamsScreen(
                 containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.45f),
                 contentColor = MaterialTheme.colorScheme.onBackground,
             )
+            // Waiting for the user to pick another source for the episodes the first one lacks.
+            seasonPlan?.takeIf { it.missing.isNotEmpty() }?.let { waiting ->
+                SeasonMissingSourceBanner(
+                    episodes = waiting.missing,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.75f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
 
 
