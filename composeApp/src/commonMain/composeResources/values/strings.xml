@@ -2555,6 +2555,10 @@
     <string name="stream_info_section_audio">AUDIO</string>
     <string name="stream_info_section_subtitle">SUBTITLE</string>
     <string name="stream_info_codec">Codec</string>
+    <string name="stream_info_decoder">Decoder</string>
+    <string name="stream_info_decoder_software">Software</string>
+    <string name="stream_info_decoder_hardware">Hardware (%1$s)</string>
+    <string name="stream_info_dropped_frames">Dropped (decoder / display)</string>
     <string name="stream_info_resolution">Resolution</string>
     <string name="stream_info_frame_rate">Frame Rate</string>
     <string name="stream_info_bitrate">Bitrate</string>

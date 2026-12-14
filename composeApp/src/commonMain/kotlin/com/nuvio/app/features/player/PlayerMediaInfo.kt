@@ -12,6 +12,10 @@ data class PlayerMediaInfo(
     val audioProfiles: List<String> = emptyList(),
     val hdr: List<String> = emptyList(),
     val bitDepth: Int? = null,
+    /** mpv's `hwdec-current`: the hardware decoder in use, "no" for software, null when unknown. */
+    val hardwareDecoder: String? = null,
+    val decoderDroppedFrames: Int? = null,
+    val displayDroppedFrames: Int? = null,
 )
 
 internal fun mpvMediaInfo(property: (String) -> String?): PlayerMediaInfo =
@@ -33,6 +37,9 @@ internal fun mpvMediaInfo(property: (String) -> String?): PlayerMediaInfo =
             }
         },
         bitDepth = property("video-params/pixelformat")?.let(::mpvBitDepth),
+        hardwareDecoder = property("hwdec-current")?.trim()?.takeIf { it.isNotEmpty() },
+        decoderDroppedFrames = property("decoder-frame-drop-count")?.toIntOrNull(),
+        displayDroppedFrames = property("frame-drop-count")?.toIntOrNull(),
     )
 
 private fun mpvBitDepth(pixelFormat: String): Int? = when {

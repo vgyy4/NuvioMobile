@@ -1756,9 +1756,6 @@ private class NuvioLibmpvView(
             mpv.setOptionString("ad-queue-max-secs", "${minOf(preDecodeSeconds, 3)}").logIfMpvError("ad-queue-max-secs")
         }
         if (lowRamDevice) {
-            // When the decoder falls behind, drop frames there too (not just at display): the audio
-            // stays the clock and the picture catches up instead of lagging behind the sound.
-            mpv.setOptionString("framedrop", "decoder+vo").logIfMpvError("framedrop")
             // Lighter software decode path on low-RAM devices (mirrors the iOS low-memory profile).
             mpv.setOptionString("vd-lavc-fast", "yes").logIfMpvError("vd-lavc-fast")
             mpv.setOptionString("vd-lavc-skiploopfilter", "nonref").logIfMpvError("vd-lavc-skiploopfilter")

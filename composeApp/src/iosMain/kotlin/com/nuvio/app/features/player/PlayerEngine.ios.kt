@@ -43,7 +43,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 private const val TAG = "NuvioiOSPlayer"
-private const val IOS_PLAYING_POLL_INTERVAL_MS = 250L
+private const val IOS_PLAYING_POLL_INTERVAL_MS = 500L
 private const val IOS_IDLE_POLL_INTERVAL_MS = 1_000L
 // Keep polling at the playing rate for ~2 s after a command or a state change.
 private const val IOS_FAST_POLLS_AFTER_WAKE = 8
@@ -437,7 +437,7 @@ actual fun PlatformPlayerSurface(
                 lastReportedError = errorMessage
                 latestOnError.value(errorMessage)
             }
-            // Poll at ~4 Hz while playing; once paused/loading settles, drop to ~1 Hz. A command
+            // Poll at ~2 Hz while playing; once paused/loading settles, drop to ~1 Hz. A command
             // (play, seek, ...) or a play/loading state change re-arms the fast rate immediately.
             if (snapshot.isPlaying != lastPlaying || snapshot.isLoading != lastLoading) {
                 fastPollsRemaining = IOS_FAST_POLLS_AFTER_WAKE

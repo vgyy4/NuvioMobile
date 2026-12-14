@@ -575,11 +575,9 @@ final class MPVPlayerViewController: UIViewController {
         // Lighter software decode path for codecs the A8-class hardware cannot decode (HEVC).
         checkError(mpv_set_option_string(mpv, "vd-lavc-fast", "yes"))
         checkError(mpv_set_option_string(mpv, "vd-lavc-skiploopfilter", "nonref"))
-        // Drop late frames instead of stalling audio. "decoder+vo" also drops in the decoder, so when
-        // it cannot keep up (heavy scenes, software decoding) the picture catches up with the sound
-        // instead of lagging behind it.
+        // Drop late frames instead of stalling audio.
         checkError(mpv_set_option_string(mpv, "video-sync", "audio"))
-        checkError(mpv_set_option_string(mpv, "framedrop", "decoder+vo"))
+        checkError(mpv_set_option_string(mpv, "framedrop", "vo"))
     }
 
     // MARK: - MPV Setup
@@ -1136,6 +1134,9 @@ final class MPVPlayerViewController: UIViewController {
             return
         }
         guard now - since >= 4, now - lastAvResync >= 12 else { return }
+        // At most two attempts until the sync has been good for a minute: when the video simply
+        // cannot keep up, repeated re-seeks would only add decoding work and stutter.
+        guard avResyncStreak < 2 else { return }
         avDriftSince = nil
         lastAvResync = now
         avResyncStreak += 1

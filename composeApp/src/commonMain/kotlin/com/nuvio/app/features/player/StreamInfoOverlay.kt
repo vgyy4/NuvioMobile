@@ -113,6 +113,24 @@ internal fun StreamInfoOverlay(
                             mediaInfo.videoBitrate?.let(::formatBitrate),
                         )
                     }
+                    if (mediaInfo.hardwareDecoder != null) {
+                        StreamInfoRow {
+                            StreamInfoItem(
+                                stringResource(Res.string.stream_info_decoder),
+                                if (mediaInfo.hardwareDecoder == "no") {
+                                    stringResource(Res.string.stream_info_decoder_software)
+                                } else {
+                                    stringResource(Res.string.stream_info_decoder_hardware, mediaInfo.hardwareDecoder)
+                                },
+                            )
+                            StreamInfoItem(
+                                stringResource(Res.string.stream_info_dropped_frames),
+                                if (mediaInfo.decoderDroppedFrames != null || mediaInfo.displayDroppedFrames != null) {
+                                    "${mediaInfo.decoderDroppedFrames ?: 0} / ${mediaInfo.displayDroppedFrames ?: 0}"
+                                } else null,
+                            )
+                        }
+                    }
                 }
             }
 
