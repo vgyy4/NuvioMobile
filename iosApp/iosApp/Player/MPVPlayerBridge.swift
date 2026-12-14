@@ -177,6 +177,7 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func clearExternalSubtitle() { playerVC?.removeExternalSubtitles() }
     func clearExternalSubtitleAndSelect(trackId: Int32) { playerVC?.removeExternalSubtitlesAndSelect(Int(trackId)) }
     func setSubtitleDelayMs(delayMs: Int32) { playerVC?.setSubtitleDelayMs(Int(delayMs)) }
+    func setAudioDelayMs(delayMs: Int32) { playerVC?.setAudioDelayMs(Int(delayMs)) }
     func setSubtitleTextHandler(handler: SubtitleTextHandler?) {
         ensurePlayerViewController().subtitleTextHandler = handler
     }
@@ -573,9 +574,11 @@ final class MPVPlayerViewController: UIViewController {
         // Lighter software decode path for codecs the A8-class hardware cannot decode (HEVC).
         checkError(mpv_set_option_string(mpv, "vd-lavc-fast", "yes"))
         checkError(mpv_set_option_string(mpv, "vd-lavc-skiploopfilter", "nonref"))
-        // Drop late frames instead of stalling audio.
+        // Drop late frames instead of stalling audio. "decoder+vo" also drops in the decoder, so when
+        // it cannot keep up (heavy scenes, software decoding) the picture catches up with the sound
+        // instead of lagging behind it.
         checkError(mpv_set_option_string(mpv, "video-sync", "audio"))
-        checkError(mpv_set_option_string(mpv, "framedrop", "vo"))
+        checkError(mpv_set_option_string(mpv, "framedrop", "decoder+vo"))
     }
 
     // MARK: - MPV Setup
@@ -604,6 +607,10 @@ final class MPVPlayerViewController: UIViewController {
         checkError(mpv_set_option_string(mpv, "ao", Self.defaultAudioOutput))
         checkError(mpv_set_option_string(mpv, "audio-channels", "auto"))
         checkError(mpv_set_option_string(mpv, "audio-fallback-to-null", "yes"))
+        // The audio output's delay report is not exact (worse at 2x speed), which shows up as audio
+        // drifting from the video and uneven frame timing. mpv's own remedy: keep the frame timing
+        // smooth and pull a drift back within a second or two.
+        checkError(mpv_set_option_string(mpv, "autosync", "30"))
         checkError(mpv_set_option_string(mpv, "vulkan-swap-mode", "fifo"))
         checkError(mpv_set_option_string(mpv, "vulkan-queue-count", "1"))
         checkError(mpv_set_option_string(mpv, "vulkan-async-compute", "no"))
@@ -1074,6 +1081,13 @@ final class MPVPlayerViewController: UIViewController {
         guard mpv != nil else { return }
         var delaySeconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
         checkError(mpv_set_property(mpv, "sub-delay", MPV_FORMAT_DOUBLE, &delaySeconds))
+    }
+
+    /// Same mapping as the Android mpv player: the value goes to mpv's `audio-delay` unchanged.
+    func setAudioDelayMs(_ delayMs: Int) {
+        guard mpv != nil else { return }
+        var delaySeconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
+        checkError(mpv_set_property(mpv, "audio-delay", MPV_FORMAT_DOUBLE, &delaySeconds))
     }
 
     func applySubtitleStyle(

@@ -1732,7 +1732,14 @@ private class NuvioLibmpvView(
         // Room above 100% for the player's amplification (+10 dB is about 316%).
         mpv.setOptionString("volume-max", "$LIBMPV_MAX_VOLUME_PERCENT").logIfMpvError("volume-max")
         mpv.setOptionString("vd-lavc-film-grain", "cpu")
+        // The audio driver's delay report is not exact (worse at 2x), which shows up as audio drifting
+        // from the video and uneven frame timing. This keeps the frame timing smooth and pulls a drift
+        // back within a second or two.
+        mpv.setOptionString("autosync", "30").logIfMpvError("autosync")
         if (lowRamDevice) {
+            // When the decoder falls behind, drop frames there too (not just at display): the audio
+            // stays the clock and the picture catches up instead of lagging behind the sound.
+            mpv.setOptionString("framedrop", "decoder+vo").logIfMpvError("framedrop")
             // Lighter software decode path on low-RAM devices (mirrors the iOS low-memory profile).
             mpv.setOptionString("vd-lavc-fast", "yes").logIfMpvError("vd-lavc-fast")
             mpv.setOptionString("vd-lavc-skiploopfilter", "nonref").logIfMpvError("vd-lavc-skiploopfilter")
