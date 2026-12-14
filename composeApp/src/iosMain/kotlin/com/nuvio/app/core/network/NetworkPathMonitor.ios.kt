@@ -14,6 +14,8 @@ fun reportNativeNetworkPath(connected: Boolean) {
 }
 
 internal actual object NetworkPathMonitor {
+    actual val reportsValidatedInternet: Boolean = false
+
     actual fun start(onChange: (connected: Boolean) -> Unit): Boolean {
         listener = onChange
         lastReported?.let(onChange)

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.DevicePerformance
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.core.ui.NativeTabBridge
@@ -43,7 +44,7 @@ object ThemeSettingsRepository {
     private val _navBarGlowEnabled = MutableStateFlow(true)
     val navBarGlowEnabled: StateFlow<Boolean> = _navBarGlowEnabled.asStateFlow()
 
-    private val _preloadTabsEnabled = MutableStateFlow(true)
+    private val _preloadTabsEnabled = MutableStateFlow(!DevicePerformance.isLowEnd)
     val preloadTabsEnabled: StateFlow<Boolean> = _preloadTabsEnabled.asStateFlow()
 
     private var hasLoaded = false
@@ -71,7 +72,7 @@ object ThemeSettingsRepository {
         NativeTabBridge.publishLiquidGlassEnabled(false)
         _selectedAppLanguage.value = AppLanguage.DEVICE
         _navBarGlowEnabled.value = true
-        _preloadTabsEnabled.value = true
+        _preloadTabsEnabled.value = !DevicePerformance.isLowEnd
         _navBarStyle.value = NavBarStyle.ADAPTIVE
     }
 
@@ -98,7 +99,7 @@ object ThemeSettingsRepository {
         ThemeSettingsStorage.applySelectedAppLanguage(appLanguage.code)
         _selectedAppLanguage.value = appLanguage
         _navBarGlowEnabled.value = ThemeSettingsStorage.loadNavBarGlowEnabled() ?: true
-        _preloadTabsEnabled.value = ThemeSettingsStorage.loadPreloadTabsEnabled() ?: true
+        _preloadTabsEnabled.value = ThemeSettingsStorage.loadPreloadTabsEnabled() ?: !DevicePerformance.isLowEnd
         _navBarStyle.value = NavBarStyle.fromKey(ThemeSettingsStorage.loadNavBarStyle())
     }
 

@@ -9,6 +9,8 @@ internal actual object NetworkPathMonitor {
     private var appContext: Context? = null
     private var started = false
 
+    actual val reportsValidatedInternet: Boolean = true
+
     fun initialize(context: Context) {
         appContext = context.applicationContext
     }

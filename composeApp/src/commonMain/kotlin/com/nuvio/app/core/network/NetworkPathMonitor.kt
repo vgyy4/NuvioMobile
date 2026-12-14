@@ -11,4 +11,11 @@ internal expect object NetworkPathMonitor {
      * the system listener could not be set up, so the caller can use a fallback.
      */
     fun start(onChange: (connected: Boolean) -> Unit): Boolean
+
+    /**
+     * Whether "connected" already means the system checked that the internet works (Android's
+     * validated flag). On iOS a path only says a route exists, so a router without an uplink still
+     * counts as connected and the app confirms it with a probe.
+     */
+    val reportsValidatedInternet: Boolean
 }

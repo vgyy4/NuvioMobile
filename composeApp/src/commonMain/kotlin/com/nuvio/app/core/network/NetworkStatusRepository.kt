@@ -2,6 +2,7 @@ package com.nuvio.app.core.network
 
 import androidx.compose.runtime.Composable
 import com.nuvio.app.features.addons.httpRequestRaw
+import io.ktor.util.date.GMTDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ object NetworkStatusRepository {
     private const val FOREGROUND_REFRESH_DELAY_MS = 6_000L
     private const val FOREGROUND_FAILURE_CONFIRM_DELAY_MS = 2_000L
     private const val NATIVE_FIRST_REPORT_TIMEOUT_MS = 5_000L
+    private const val PATH_RECHECK_MIN_GAP_MS = 60_000L
     private const val FALLBACK_OFFLINE_BASE_DELAY_MS = 10_000L
     private const val FALLBACK_OFFLINE_MAX_DELAY_MS = 60_000L
     private const val FALLBACK_ONLINE_DELAY_MS = 90_000L
@@ -118,6 +120,9 @@ object NetworkStatusRepository {
     }
 
     @kotlin.concurrent.Volatile
+    private var lastProbeAtMs = 0L
+
+    @kotlin.concurrent.Volatile
     private var nativeReportSeen = false
     private var fallbackJob: Job? = null
 
@@ -128,6 +133,7 @@ object NetworkStatusRepository {
      */
     private fun onNetworkPathChanged(connected: Boolean) {
         nativeReportSeen = true
+        val previouslyConnected = pathConnected
         pathConnected = connected
         // The system listener works after all: no fallback needed.
         fallbackJob?.cancel()
@@ -138,8 +144,20 @@ object NetworkStatusRepository {
             if (current != NetworkCondition.NoInternet) {
                 _uiState.value = NetworkStatusUiState(condition = NetworkCondition.NoInternet)
             }
-        } else if (current != NetworkCondition.Online && current != NetworkCondition.ServersUnreachable) {
-            _uiState.value = NetworkStatusUiState(condition = NetworkCondition.Online)
+        } else if (NetworkPathMonitor.reportsValidatedInternet) {
+            if (current != NetworkCondition.Online && current != NetworkCondition.ServersUnreachable) {
+                _uiState.value = NetworkStatusUiState(condition = NetworkCondition.Online)
+            }
+        } else {
+            // On iOS "connected" only means a route exists (a router without an uplink counts).
+            // Confirm it once per event: when the path came back, or when the app returns to the
+            // foreground and the last check is old. No timers.
+            val pathChanged = previouslyConnected != true
+            val staleCheck = GMTDate().timestamp - lastProbeAtMs > PATH_RECHECK_MIN_GAP_MS
+            if (current == NetworkCondition.Unknown || current == NetworkCondition.NoInternet) {
+                _uiState.value = NetworkStatusUiState(condition = NetworkCondition.Checking)
+            }
+            if (pathChanged || staleCheck) requestRefresh(force = true, confirmFailures = true)
         }
     }
 
@@ -169,7 +187,8 @@ object NetworkStatusRepository {
     fun requestForegroundRefresh() {
         ensureStarted()
         // The system listener keeps the state current, also across the app being in the background.
-        if (nativeReportSeen) return
+        // Only a state that contradicts it (offline while the path is connected) is looked at once.
+        if (nativeReportSeen && !(pathConnected == true && _uiState.value.isOfflineLike)) return
         foregroundRefreshJob?.cancel()
         foregroundRefreshJob = scope.launch {
             delay(FOREGROUND_REFRESH_DELAY_MS)
@@ -219,10 +238,17 @@ object NetworkStatusRepository {
             nextCondition = NetworkCondition.Online
         }
 
-        if (nextCondition == NetworkCondition.NoInternet && pathConnected == true) {
-            // The system says the internet works, so what failed to answer is a server, not the device.
+        if (nextCondition == NetworkCondition.NoInternet && pathConnected == true &&
+            NetworkPathMonitor.reportsValidatedInternet
+        ) {
+            // The system checked that the internet works, so what failed to answer is a server.
             nextCondition = NetworkCondition.ServersUnreachable
         }
+        if (pathConnected == false) {
+            // A system report that arrived while this probe ran wins over its (stale) result.
+            nextCondition = NetworkCondition.NoInternet
+        }
+        lastProbeAtMs = GMTDate().timestamp
 
         _uiState.value = NetworkStatusUiState(condition = nextCondition)
     }

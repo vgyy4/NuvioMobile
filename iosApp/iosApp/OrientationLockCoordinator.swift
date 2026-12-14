@@ -21,6 +21,13 @@ final class NetworkPathBridge {
         }
         monitor.start(queue: DispatchQueue(label: "com.nuvio.app.network-path"))
     }
+
+    /// Re-reads the system's current state (no probe): after the app was suspended a change may
+    /// not have been delivered to the handler.
+    func refresh() {
+        guard started else { return }
+        NetworkPathMonitor_iosKt.reportNativeNetworkPath(connected: monitor.currentPath.status == .satisfied)
+    }
 }
 
 final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -51,6 +58,10 @@ final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate, UNUserN
             identifier: identifier,
             completionHandler: completionHandler
         )
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        NetworkPathBridge.shared.refresh()
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {

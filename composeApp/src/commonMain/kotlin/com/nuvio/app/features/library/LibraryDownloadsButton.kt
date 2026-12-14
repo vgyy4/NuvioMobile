@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.LocalScreenActive
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -43,7 +44,10 @@ internal fun LibraryDownloadsButton(onClick: () -> Unit) {
 
     IconButton(onClick = onClick) {
         when {
-            downloads.items.any { it.status == DownloadStatus.Downloading } -> FlowingDownloadIcon()
+            // The flowing animation keeps the frame clock running; tabs that are not on screen
+            // (they stay composed) show the plain icon.
+            downloads.items.any { it.status == DownloadStatus.Downloading } && LocalScreenActive.current ->
+                FlowingDownloadIcon()
             hasUnseenCompleted -> DownloadIcon(
                 modifier = Modifier.gradientMask(MaterialTheme.themePalette.accentBrush()),
                 tint = Color.White,

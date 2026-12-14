@@ -1785,7 +1785,7 @@ object DownloadsRepository {
             ) != null
 }
 
-private const val PROGRESS_PERSIST_INTERVAL_MS = 2_000L
+private const val PROGRESS_PERSIST_INTERVAL_MS = 8_000L
 private const val ORPHAN_SWEEP_DELAY_MS = 20_000L
 private const val TRANSFER_ACTIVITY_WINDOW_MS = 15_000L
 private const val P2P_START_TIMEOUT_MS = 3L * 60L * 1_000L
