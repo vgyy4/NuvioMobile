@@ -7,6 +7,7 @@ import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.ui.LocalFold
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.downloads.DownloadSkipTimes
+import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.party.PartyRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
@@ -91,9 +92,16 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         playerMeta = MetaDetailsRepository.peek(parentMetaType, parentMetaId)
         playerMetaVideos = playerMeta?.videos.orEmpty()
         if (playerMetaVideos.isEmpty()) {
-            MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.let { meta ->
-                playerMeta = meta
-                playerMetaVideos = meta.videos
+            // Without the add-ons' episode list (offline, or never opened) the downloaded episodes
+            // are the list, so the next downloaded episode is still offered.
+            playerMetaVideos = DownloadsRepository.downloadedEpisodeVideos(parentMetaId)
+        }
+        if (playerMeta == null || playerMeta?.videos.isNullOrEmpty()) {
+            if (!isNetworkOffline()) {
+                MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.let { meta ->
+                    playerMeta = meta
+                    playerMetaVideos = meta.videos.ifEmpty { playerMetaVideos }
+                }
             }
         }
     }
@@ -102,7 +110,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         val currentMeta = metaUiState.meta ?: return@LaunchedEffect
         if (currentMeta.type == parentMetaType && currentMeta.id == parentMetaId) {
             playerMeta = currentMeta
-            playerMetaVideos = currentMeta.videos
+            playerMetaVideos = currentMeta.videos.ifEmpty { DownloadsRepository.downloadedEpisodeVideos(parentMetaId) }
         }
     }
 

@@ -114,9 +114,18 @@ fun DownloadsScreen(
         MetaScreenSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
-    val continueEntries = remember(uiState.completedItems, homeContinueWatching, continueWatchingPreferences.isVisible) {
+    val continueEntries = remember(
+        uiState.completedItems,
+        homeContinueWatching,
+        continueWatchingPreferences.isVisible,
+        watchProgressUiState.entries,
+    ) {
         if (continueWatchingPreferences.isVisible) {
-            downloadedContinueWatchingEntries(homeContinueWatching, uiState.completedItems)
+            downloadedContinueWatchingEntries(
+                homeContinueWatching,
+                uiState.completedItems,
+                watchProgressUiState.entries,
+            )
         } else {
             emptyList()
         }

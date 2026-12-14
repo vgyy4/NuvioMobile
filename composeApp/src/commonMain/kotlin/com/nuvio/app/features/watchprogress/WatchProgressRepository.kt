@@ -1487,6 +1487,8 @@ object WatchProgressRepository {
             throw error
         } catch (error: Throwable) {
             log.w { "Could not upload pending watch progress yet: ${error.message}" }
+            // The entries stay marked as changed, but the sync must not count as done.
+            throw error
         }
     }
 

@@ -2,6 +2,7 @@ package com.nuvio.app.features.downloads
 
 import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
@@ -325,6 +326,31 @@ object DownloadsRepository {
         return _uiState.value.items.firstOrNull { item ->
             item.videoId == normalizedVideoId && item.hasPlayableLocalFile()
         }
+    }
+
+    /**
+     * The finished episode downloads of one show as episode entries, in watching order. The player
+     * uses them as the show's episode list when the add-ons' list is not available (offline, or the
+     * details were never opened), so the next downloaded episode can be offered.
+     */
+    fun downloadedEpisodeVideos(parentMetaId: String): List<MetaVideo> {
+        ensureLoaded()
+        val normalizedParentMetaId = parentMetaId.trim()
+        return _uiState.value.items
+            .filter { it.parentMetaId == normalizedParentMetaId && it.isEpisode && it.hasPlayableLocalFile() }
+            .sortedForSeriesDownloads()
+            .map { item ->
+                MetaVideo(
+                    id = item.videoId,
+                    title = item.episodeTitle?.trim()?.takeIf { it.isNotBlank() } ?: "Episode ${item.episodeNumber}",
+                    released = item.episodeReleased,
+                    thumbnail = item.episodeThumbnail,
+                    season = item.seasonNumber,
+                    episode = item.episodeNumber,
+                    overview = item.episodeOverview,
+                    runtime = item.episodeRuntimeMinutes,
+                )
+            }
     }
 
     fun findPlayableDownload(

@@ -547,8 +547,13 @@ internal fun PlayerScreenRuntime.openSourcesPanel() {
 
 internal fun PlayerScreenRuntime.openEpisodesPanel() {
     if (playerMetaVideos.isEmpty()) {
-        scope.launch {
-            playerMetaVideos = MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.videos ?: emptyList()
+        playerMetaVideos = DownloadsRepository.downloadedEpisodeVideos(parentMetaId)
+        if (!isNetworkOffline()) {
+            scope.launch {
+                MetaDetailsRepository.fetch(parentMetaType, parentMetaId)?.videos
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { playerMetaVideos = it }
+            }
         }
     }
     showEpisodesPanel = true
