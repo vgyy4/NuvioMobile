@@ -62,6 +62,7 @@ data class PlayerSettingsUiState(
     val androidExoChaptersEnabled: Boolean = false,
     val rememberAudioDelayPerDevice: Boolean = true,
     val preDecodeFramesEnabled: Boolean = false,
+    val preDecodeSeconds: Int = DEFAULT_PRE_DECODE_SECONDS,
     val persistAudioAmplification: Boolean = false,
     val audioAmplificationDb: Int = 0,
     val downmixEnabled: Boolean = false,
@@ -156,6 +157,7 @@ object PlayerSettingsRepository {
     private var androidExoChaptersEnabled = false
     private var rememberAudioDelayPerDevice = true
     private var preDecodeFramesEnabled = DevicePerformance.isLowEnd
+    private var preDecodeSeconds = DEFAULT_PRE_DECODE_SECONDS
     private var persistAudioAmplification = false
     private var audioAmplificationDb = 0
     private var downmixEnabled = false
@@ -255,6 +257,7 @@ object PlayerSettingsRepository {
         androidExoChaptersEnabled = false
         rememberAudioDelayPerDevice = true
         preDecodeFramesEnabled = DevicePerformance.isLowEnd
+        preDecodeSeconds = DEFAULT_PRE_DECODE_SECONDS
         persistAudioAmplification = false
         audioAmplificationDb = 0
         downmixEnabled = false
@@ -385,6 +388,8 @@ object PlayerSettingsRepository {
         androidExoChaptersEnabled = PlayerSettingsStorage.loadAndroidExoChaptersEnabled() ?: false
         rememberAudioDelayPerDevice = PlayerSettingsStorage.loadRememberAudioDelayPerDevice() ?: true
         preDecodeFramesEnabled = PlayerSettingsStorage.loadPreDecodeFramesEnabled() ?: DevicePerformance.isLowEnd
+        preDecodeSeconds = (PlayerSettingsStorage.loadPreDecodeSeconds() ?: DEFAULT_PRE_DECODE_SECONDS)
+            .coerceIn(MIN_PRE_DECODE_SECONDS, MAX_PRE_DECODE_SECONDS)
         persistAudioAmplification = PlayerSettingsStorage.loadPersistAudioAmplification() ?: false
         audioAmplificationDb = (PlayerSettingsStorage.loadAudioAmplificationDb() ?: 0)
             .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
@@ -733,6 +738,16 @@ object PlayerSettingsRepository {
         androidExoChaptersEnabled = enabled
         publish()
         PlayerSettingsStorage.saveAndroidExoChaptersEnabled(enabled)
+    }
+
+    /** How many seconds of video are decoded ahead when [setPreDecodeFramesEnabled] is on. */
+    fun setPreDecodeSeconds(seconds: Int) {
+        ensureLoaded()
+        val normalized = seconds.coerceIn(MIN_PRE_DECODE_SECONDS, MAX_PRE_DECODE_SECONDS)
+        if (preDecodeSeconds == normalized) return
+        preDecodeSeconds = normalized
+        PlayerSettingsStorage.savePreDecodeSeconds(normalized)
+        publish()
     }
 
     /** Decode video frames ahead of time into a queue, which smooths out heavy scenes on slower devices. */
@@ -1339,6 +1354,7 @@ object PlayerSettingsRepository {
             androidExoChaptersEnabled = androidExoChaptersEnabled,
             rememberAudioDelayPerDevice = rememberAudioDelayPerDevice,
             preDecodeFramesEnabled = preDecodeFramesEnabled,
+            preDecodeSeconds = preDecodeSeconds,
             persistAudioAmplification = persistAudioAmplification,
             audioAmplificationDb = audioAmplificationDb,
             downmixEnabled = downmixEnabled,
@@ -1409,3 +1425,8 @@ object PlayerSettingsRepository {
         }
     }
 }
+
+const val DEFAULT_PRE_DECODE_SECONDS = 3
+const val MIN_PRE_DECODE_SECONDS = 1
+const val MAX_PRE_DECODE_SECONDS = 15
+val PRE_DECODE_SECONDS_OPTIONS = listOf(1, 2, 3, 5, 8, 12)

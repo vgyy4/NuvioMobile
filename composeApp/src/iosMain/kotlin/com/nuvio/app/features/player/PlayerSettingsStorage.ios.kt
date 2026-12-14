@@ -58,6 +58,7 @@ actual object PlayerSettingsStorage {
     private const val androidExoChaptersEnabledKey = "android_exo_chapters_enabled"
     private const val rememberAudioDelayPerDeviceKey = "remember_audio_delay_per_device"
     private const val preDecodeFramesEnabledKey = "pre_decode_frames_enabled"
+    private const val preDecodeSecondsKey = "pre_decode_seconds"
     private const val persistAudioAmplificationKey = "persist_audio_amplification"
     private const val audioAmplificationDbKey = "audio_amplification_db"
     private const val downmixEnabledKey = "downmix_enabled"
@@ -156,6 +157,7 @@ actual object PlayerSettingsStorage {
         androidExoChaptersEnabledKey,
         rememberAudioDelayPerDeviceKey,
         preDecodeFramesEnabledKey,
+        preDecodeSecondsKey,
         persistAudioAmplificationKey,
         audioAmplificationDbKey,
         downmixEnabledKey,
@@ -681,6 +683,16 @@ actual object PlayerSettingsStorage {
 
     actual fun savePreDecodeFramesEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(preDecodeFramesEnabledKey))
+    }
+
+    actual fun loadPreDecodeSeconds(): Int? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(preDecodeSecondsKey)
+        return if (defaults.objectForKey(key) != null) defaults.integerForKey(key).toInt() else null
+    }
+
+    actual fun savePreDecodeSeconds(seconds: Int) {
+        NSUserDefaults.standardUserDefaults.setInteger(seconds.toLong(), forKey = ProfileScopedKey.of(preDecodeSecondsKey))
     }
 
     actual fun loadPersistAudioAmplification(): Boolean? {
@@ -1279,6 +1291,7 @@ actual object PlayerSettingsStorage {
         loadAndroidExoChaptersEnabled()?.let { put(androidExoChaptersEnabledKey, encodeSyncBoolean(it)) }
         loadRememberAudioDelayPerDevice()?.let { put(rememberAudioDelayPerDeviceKey, encodeSyncBoolean(it)) }
         loadPreDecodeFramesEnabled()?.let { put(preDecodeFramesEnabledKey, encodeSyncBoolean(it)) }
+        loadPreDecodeSeconds()?.let { put(preDecodeSecondsKey, encodeSyncInt(it)) }
         loadPersistAudioAmplification()?.let { put(persistAudioAmplificationKey, encodeSyncBoolean(it)) }
         loadAudioAmplificationDb()?.let { put(audioAmplificationDbKey, encodeSyncInt(it)) }
         loadDownmixEnabled()?.let { put(downmixEnabledKey, encodeSyncBoolean(it)) }
@@ -1370,6 +1383,7 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncBoolean(androidExoChaptersEnabledKey)?.let(::saveAndroidExoChaptersEnabled)
         payload.decodeSyncBoolean(rememberAudioDelayPerDeviceKey)?.let(::saveRememberAudioDelayPerDevice)
         payload.decodeSyncBoolean(preDecodeFramesEnabledKey)?.let(::savePreDecodeFramesEnabled)
+        payload.decodeSyncInt(preDecodeSecondsKey)?.let(::savePreDecodeSeconds)
         payload.decodeSyncBoolean(persistAudioAmplificationKey)?.let(::savePersistAudioAmplification)
         payload.decodeSyncInt(audioAmplificationDbKey)?.let(::saveAudioAmplificationDb)
         payload.decodeSyncBoolean(downmixEnabledKey)?.let(::saveDownmixEnabled)

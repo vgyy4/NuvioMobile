@@ -1274,6 +1274,8 @@
     <string name="settings_playback_exo_chapters_description">Read the chapters of MKV files to mark them on the progress bar and list them in the player. Makes a few small extra requests once playback starts. libmpv always shows chapters</string>
     <string name="settings_playback_pre_decode_frames">Decode frames ahead of time</string>
     <string name="settings_playback_pre_decode_frames_description">Decodes video a moment ahead into a small buffer, so heavy scenes do not drop frames or stutter. Helps slower devices; uses a little more memory. On by default for low-end devices.</string>
+    <string name="settings_playback_pre_decode_seconds">Decode-ahead length</string>
+    <string name="settings_playback_pre_decode_seconds_description">How many seconds of video are decoded ahead. Longer absorbs longer heavy scenes but uses more memory (roughly 80 MB per second at 1080p). If the player closes on its own, pick a shorter one.</string>
     <string name="settings_playback_remember_audio_delay">Remember Audio Delay per Device</string>
     <string name="settings_playback_remember_audio_delay_description">Restore the audio delay set in the player whenever the same output plays again, such as the phone speaker, wired headphones or each Bluetooth device</string>
     <string name="settings_playback_downmix_section">Downmix</string>

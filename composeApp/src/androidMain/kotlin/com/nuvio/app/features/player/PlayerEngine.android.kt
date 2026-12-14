@@ -188,6 +188,7 @@ actual fun PlatformPlayerSurface(
                 hardwareDecodingEnabled = playerSettings.androidLibmpvHardwareDecodingEnabled,
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
                 preDecodeFramesEnabled = playerSettings.preDecodeFramesEnabled,
+                preDecodeSeconds = playerSettings.preDecodeSeconds,
                 preferredSubtitleLanguage = playerSettings.preferredSubtitleLanguage,
                 onControllerReady = onControllerReady,
                 onSnapshot = onSnapshot,
@@ -1337,6 +1338,7 @@ private fun LibmpvPlayerSurface(
     hardwareDecodingEnabled: Boolean,
     yuv420pEnabled: Boolean,
     preDecodeFramesEnabled: Boolean,
+    preDecodeSeconds: Int,
     preferredSubtitleLanguage: String?,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -1641,6 +1643,7 @@ private fun LibmpvPlayerSurface(
                     hardwareDecodingEnabled = hardwareDecodingEnabled,
                     yuv420pEnabled = yuv420pEnabled,
                     preDecodeFramesEnabled = preDecodeFramesEnabled,
+                    preDecodeSeconds = preDecodeSeconds,
                 ).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                     keepScreenOn = false
@@ -1680,6 +1683,7 @@ private class NuvioLibmpvView(
     private val hardwareDecodingEnabled: Boolean,
     private val yuv420pEnabled: Boolean,
     private val preDecodeFramesEnabled: Boolean,
+    private val preDecodeSeconds: Int,
 ) : MpvSurfaceView(context, videoOutput.mpvValue) {
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
@@ -1744,10 +1748,12 @@ private class NuvioLibmpvView(
             // Decode ahead on their own threads into a bounded queue, so a heavy scene is absorbed by
             // the frames already queued instead of dropping frames.
             mpv.setOptionString("vd-queue-enable", "yes").logIfMpvError("vd-queue-enable")
-            mpv.setOptionString("vd-queue-max-bytes", if (lowRamDevice) "64MiB" else "192MiB").logIfMpvError("vd-queue-max-bytes")
-            mpv.setOptionString("vd-queue-max-secs", if (lowRamDevice) "1" else "2").logIfMpvError("vd-queue-max-secs")
+            // The byte cap scales with the chosen length (about 80 MiB per second of 1080p) so it does
+            // not cut the queue short; the length is what the user picked.
+            mpv.setOptionString("vd-queue-max-bytes", "${maxOf(128, preDecodeSeconds * 80)}MiB").logIfMpvError("vd-queue-max-bytes")
+            mpv.setOptionString("vd-queue-max-secs", "$preDecodeSeconds").logIfMpvError("vd-queue-max-secs")
             mpv.setOptionString("ad-queue-enable", "yes").logIfMpvError("ad-queue-enable")
-            mpv.setOptionString("ad-queue-max-secs", "2").logIfMpvError("ad-queue-max-secs")
+            mpv.setOptionString("ad-queue-max-secs", "${minOf(preDecodeSeconds, 3)}").logIfMpvError("ad-queue-max-secs")
         }
         if (lowRamDevice) {
             // When the decoder falls behind, drop frames there too (not just at display): the audio

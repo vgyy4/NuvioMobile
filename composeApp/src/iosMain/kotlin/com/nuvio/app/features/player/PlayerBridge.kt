@@ -75,7 +75,7 @@ interface NuvioPlayerBridge {
     fun clearExternalSubtitleAndSelect(trackId: Int)
     fun setSubtitleDelayMs(delayMs: Int)
     fun setAudioDelayMs(delayMs: Int)
-    fun setPreDecodeFrames(enabled: Boolean)
+    fun setPreDecodeFrames(enabled: Boolean, seconds: Int)
     fun setSubtitleTextHandler(handler: SubtitleTextHandler?)
     fun applySubtitleStyle(
         textColor: String,

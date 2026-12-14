@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.Chip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.features.player.PRE_DECODE_SECONDS_OPTIONS
 import com.nuvio.app.features.player.PlayerSettingsUiState
 
 @Composable
@@ -84,6 +86,8 @@ internal fun PlaybackVideoSettings(
                             isTablet = isTablet,
                             onCheckedChange = PlayerSettingsRepository::setPreDecodeFramesEnabled,
                         )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        PreDecodeSecondsRow(settings, enabled = libmpvOptionsEnabled && settings.preDecodeFramesEnabled, isTablet = isTablet)
                     }
                     if (libmpvOptionsVisible) SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
@@ -133,6 +137,8 @@ internal fun PlaybackVideoSettings(
                         isTablet = isTablet,
                         onCheckedChange = PlayerSettingsRepository::setPreDecodeFramesEnabled,
                     )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    PreDecodeSecondsRow(settings, enabled = settings.preDecodeFramesEnabled, isTablet = isTablet)
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_playback_ios_extended_dynamic_range),
@@ -286,3 +292,21 @@ private fun decoderPriorityRes(priority: Int): StringResource = when (priority) 
 
 @Composable
 private fun decoderPriorityLabel(priority: Int): String = stringResource(decoderPriorityRes(priority))
+
+@Composable
+private fun PreDecodeSecondsRow(settings: PlayerSettingsUiState, enabled: Boolean, isTablet: Boolean) {
+    SettingsChipRow(
+        title = stringResource(Res.string.settings_playback_pre_decode_seconds),
+        description = stringResource(Res.string.settings_playback_pre_decode_seconds_description),
+        isTablet = isTablet,
+    ) {
+        PRE_DECODE_SECONDS_OPTIONS.forEach { seconds ->
+            Chip(
+                label = "${seconds}s",
+                selected = settings.preDecodeSeconds == seconds,
+                enabled = enabled,
+                onClick = { PlayerSettingsRepository.setPreDecodeSeconds(seconds) },
+            )
+        }
+    }
+}

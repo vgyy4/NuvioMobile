@@ -178,7 +178,7 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func clearExternalSubtitleAndSelect(trackId: Int32) { playerVC?.removeExternalSubtitlesAndSelect(Int(trackId)) }
     func setSubtitleDelayMs(delayMs: Int32) { playerVC?.setSubtitleDelayMs(Int(delayMs)) }
     func setAudioDelayMs(delayMs: Int32) { playerVC?.setAudioDelayMs(Int(delayMs)) }
-    func setPreDecodeFrames(enabled: Bool) { playerVC?.setPreDecodeFrames(enabled) }
+    func setPreDecodeFrames(enabled: Bool, seconds: Int32) { playerVC?.setPreDecodeFrames(enabled, seconds: Int(seconds)) }
     func setSubtitleTextHandler(handler: SubtitleTextHandler?) {
         ensurePlayerViewController().subtitleTextHandler = handler
     }
@@ -1088,14 +1088,17 @@ final class MPVPlayerViewController: UIViewController {
     /// scene that decodes slower than real time is absorbed by the frames already queued instead of
     /// dropping frames or stalling. Costs a little memory, so the queue is capped (tighter on
     /// low-memory devices).
-    func setPreDecodeFrames(_ enabled: Bool) {
+    func setPreDecodeFrames(_ enabled: Bool, seconds: Int) {
         guard mpv != nil else { return }
         setStringPropertyIfChanged("vd-queue-enable", enabled ? "yes" : "no")
         setStringPropertyIfChanged("ad-queue-enable", enabled ? "yes" : "no")
         guard enabled else { return }
-        setStringPropertyIfChanged("vd-queue-max-bytes", Self.isLowMemoryDevice ? "64MiB" : "192MiB")
-        setStringPropertyIfChanged("vd-queue-max-secs", Self.isLowMemoryDevice ? "1" : "2")
-        setStringPropertyIfChanged("ad-queue-max-secs", "2")
+        // The length is the user's choice. The byte cap scales with it (about 80 MiB per second of
+        // 1080p) so it does not cut the queue short.
+        let length = max(1, min(15, seconds))
+        setStringPropertyIfChanged("vd-queue-max-bytes", "\(max(128, length * 80))MiB")
+        setStringPropertyIfChanged("vd-queue-max-secs", String(length))
+        setStringPropertyIfChanged("ad-queue-max-secs", String(min(length, 3)))
     }
 
     // MARK: - A/V sync watchdog

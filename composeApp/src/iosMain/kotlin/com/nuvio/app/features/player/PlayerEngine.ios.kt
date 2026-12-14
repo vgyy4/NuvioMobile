@@ -536,11 +536,12 @@ private fun PlayerSettingsUiState.iosVideoOutputKey(): List<Any> = listOf(
     iosSaturation,
     iosGamma,
     preDecodeFramesEnabled,
+    preDecodeSeconds,
 )
 
 private fun NuvioPlayerBridge.applyIosVideoOutputSettings(settings: PlayerSettingsUiState) {
     configureAudioOutput(audioOutput = settings.iosAudioOutputMode.mpvValue)
-    setPreDecodeFrames(enabled = settings.preDecodeFramesEnabled)
+    setPreDecodeFrames(enabled = settings.preDecodeFramesEnabled, seconds = settings.preDecodeSeconds)
     configureVideoOutput(
         hardwareDecoder = settings.iosHardwareDecoderMode.mpvValue,
         targetColorspaceHint = settings.iosTargetColorspaceHintEnabled,
