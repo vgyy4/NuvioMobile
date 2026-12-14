@@ -187,6 +187,7 @@ actual fun PlatformPlayerSurface(
                 videoOutput = playerSettings.androidLibmpvVideoOutput,
                 hardwareDecodingEnabled = playerSettings.androidLibmpvHardwareDecodingEnabled,
                 yuv420pEnabled = playerSettings.androidLibmpvYuv420pEnabled,
+                preDecodeFramesEnabled = playerSettings.preDecodeFramesEnabled,
                 preferredSubtitleLanguage = playerSettings.preferredSubtitleLanguage,
                 onControllerReady = onControllerReady,
                 onSnapshot = onSnapshot,
@@ -1335,6 +1336,7 @@ private fun LibmpvPlayerSurface(
     videoOutput: AndroidLibmpvVideoOutput,
     hardwareDecodingEnabled: Boolean,
     yuv420pEnabled: Boolean,
+    preDecodeFramesEnabled: Boolean,
     preferredSubtitleLanguage: String?,
     onControllerReady: (PlayerEngineController) -> Unit,
     onSnapshot: (PlayerPlaybackSnapshot) -> Unit,
@@ -1638,6 +1640,7 @@ private fun LibmpvPlayerSurface(
                     videoOutput = videoOutput,
                     hardwareDecodingEnabled = hardwareDecodingEnabled,
                     yuv420pEnabled = yuv420pEnabled,
+                    preDecodeFramesEnabled = preDecodeFramesEnabled,
                 ).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                     keepScreenOn = false
@@ -1676,6 +1679,7 @@ private class NuvioLibmpvView(
     videoOutput: AndroidLibmpvVideoOutput,
     private val hardwareDecodingEnabled: Boolean,
     private val yuv420pEnabled: Boolean,
+    private val preDecodeFramesEnabled: Boolean,
 ) : MpvSurfaceView(context, videoOutput.mpvValue) {
     private var currentSourceUrl: String? = null
     private var currentSourceAudioUrl: String? = null
@@ -1736,6 +1740,15 @@ private class NuvioLibmpvView(
         // from the video and uneven frame timing. This keeps the frame timing smooth and pulls a drift
         // back within a second or two.
         mpv.setOptionString("autosync", "30").logIfMpvError("autosync")
+        if (preDecodeFramesEnabled) {
+            // Decode ahead on their own threads into a bounded queue, so a heavy scene is absorbed by
+            // the frames already queued instead of dropping frames.
+            mpv.setOptionString("vd-queue-enable", "yes").logIfMpvError("vd-queue-enable")
+            mpv.setOptionString("vd-queue-max-bytes", if (lowRamDevice) "64MiB" else "192MiB").logIfMpvError("vd-queue-max-bytes")
+            mpv.setOptionString("vd-queue-max-secs", if (lowRamDevice) "1" else "2").logIfMpvError("vd-queue-max-secs")
+            mpv.setOptionString("ad-queue-enable", "yes").logIfMpvError("ad-queue-enable")
+            mpv.setOptionString("ad-queue-max-secs", "2").logIfMpvError("ad-queue-max-secs")
+        }
         if (lowRamDevice) {
             // When the decoder falls behind, drop frames there too (not just at display): the audio
             // stays the clock and the picture catches up instead of lagging behind the sound.

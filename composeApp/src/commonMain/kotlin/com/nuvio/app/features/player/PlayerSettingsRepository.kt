@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.DevicePerformance
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.player.skip.AutoSkipSegmentType
 import com.nuvio.app.features.player.skip.NextEpisodeThresholdMode
@@ -60,6 +61,7 @@ data class PlayerSettingsUiState(
     val androidLibmpvYuv420pEnabled: Boolean = false,
     val androidExoChaptersEnabled: Boolean = false,
     val rememberAudioDelayPerDevice: Boolean = true,
+    val preDecodeFramesEnabled: Boolean = false,
     val persistAudioAmplification: Boolean = false,
     val audioAmplificationDb: Int = 0,
     val downmixEnabled: Boolean = false,
@@ -153,6 +155,7 @@ object PlayerSettingsRepository {
     private var androidLibmpvYuv420pEnabled = false
     private var androidExoChaptersEnabled = false
     private var rememberAudioDelayPerDevice = true
+    private var preDecodeFramesEnabled = DevicePerformance.isLowEnd
     private var persistAudioAmplification = false
     private var audioAmplificationDb = 0
     private var downmixEnabled = false
@@ -251,6 +254,7 @@ object PlayerSettingsRepository {
         androidLibmpvYuv420pEnabled = false
         androidExoChaptersEnabled = false
         rememberAudioDelayPerDevice = true
+        preDecodeFramesEnabled = DevicePerformance.isLowEnd
         persistAudioAmplification = false
         audioAmplificationDb = 0
         downmixEnabled = false
@@ -380,6 +384,7 @@ object PlayerSettingsRepository {
         androidLibmpvYuv420pEnabled = PlayerSettingsStorage.loadAndroidLibmpvYuv420pEnabled() ?: false
         androidExoChaptersEnabled = PlayerSettingsStorage.loadAndroidExoChaptersEnabled() ?: false
         rememberAudioDelayPerDevice = PlayerSettingsStorage.loadRememberAudioDelayPerDevice() ?: true
+        preDecodeFramesEnabled = PlayerSettingsStorage.loadPreDecodeFramesEnabled() ?: DevicePerformance.isLowEnd
         persistAudioAmplification = PlayerSettingsStorage.loadPersistAudioAmplification() ?: false
         audioAmplificationDb = (PlayerSettingsStorage.loadAudioAmplificationDb() ?: 0)
             .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
@@ -728,6 +733,15 @@ object PlayerSettingsRepository {
         androidExoChaptersEnabled = enabled
         publish()
         PlayerSettingsStorage.saveAndroidExoChaptersEnabled(enabled)
+    }
+
+    /** Decode video frames ahead of time into a queue, which smooths out heavy scenes on slower devices. */
+    fun setPreDecodeFramesEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (preDecodeFramesEnabled == enabled) return
+        preDecodeFramesEnabled = enabled
+        PlayerSettingsStorage.savePreDecodeFramesEnabled(enabled)
+        publish()
     }
 
     fun setRememberAudioDelayPerDevice(enabled: Boolean) {
@@ -1324,6 +1338,7 @@ object PlayerSettingsRepository {
             androidLibmpvYuv420pEnabled = androidLibmpvYuv420pEnabled,
             androidExoChaptersEnabled = androidExoChaptersEnabled,
             rememberAudioDelayPerDevice = rememberAudioDelayPerDevice,
+            preDecodeFramesEnabled = preDecodeFramesEnabled,
             persistAudioAmplification = persistAudioAmplification,
             audioAmplificationDb = audioAmplificationDb,
             downmixEnabled = downmixEnabled,

@@ -178,6 +178,7 @@ final class MPVPlayerBridgeImpl: NSObject, NuvioPlayerBridge {
     func clearExternalSubtitleAndSelect(trackId: Int32) { playerVC?.removeExternalSubtitlesAndSelect(Int(trackId)) }
     func setSubtitleDelayMs(delayMs: Int32) { playerVC?.setSubtitleDelayMs(Int(delayMs)) }
     func setAudioDelayMs(delayMs: Int32) { playerVC?.setAudioDelayMs(Int(delayMs)) }
+    func setPreDecodeFrames(enabled: Bool) { playerVC?.setPreDecodeFrames(enabled) }
     func setSubtitleTextHandler(handler: SubtitleTextHandler?) {
         ensurePlayerViewController().subtitleTextHandler = handler
     }
@@ -1083,8 +1084,70 @@ final class MPVPlayerViewController: UIViewController {
         checkError(mpv_set_property(mpv, "sub-delay", MPV_FORMAT_DOUBLE, &delaySeconds))
     }
 
+    /// Decodes video (and audio) ahead of time on their own threads into a bounded queue, so a heavy
+    /// scene that decodes slower than real time is absorbed by the frames already queued instead of
+    /// dropping frames or stalling. Costs a little memory, so the queue is capped (tighter on
+    /// low-memory devices).
+    func setPreDecodeFrames(_ enabled: Bool) {
+        guard mpv != nil else { return }
+        setStringPropertyIfChanged("vd-queue-enable", enabled ? "yes" : "no")
+        setStringPropertyIfChanged("ad-queue-enable", enabled ? "yes" : "no")
+        guard enabled else { return }
+        setStringPropertyIfChanged("vd-queue-max-bytes", Self.isLowMemoryDevice ? "64MiB" : "192MiB")
+        setStringPropertyIfChanged("vd-queue-max-secs", Self.isLowMemoryDevice ? "1" : "2")
+        setStringPropertyIfChanged("ad-queue-max-secs", "2")
+    }
+
+    // MARK: - A/V sync watchdog
+
+    /// A user-set audio delay is part of mpv's measured difference, so the watchdog stays out of it.
+    private var userAudioDelayMs = 0
+    private var avDriftSince: CFTimeInterval?
+    private var lastAvResync: CFTimeInterval = 0
+    private var avResyncStreak = 0
+
+    /// Audio and video can drift apart for good after stutters (the audio output's delay report goes
+    /// wrong, or the video falls behind). Reopening the file fixes it, so this does the cheap part of
+    /// that automatically: when mpv's own A/V difference stays large for several seconds, reload the
+    /// audio output; if the drift comes back within a minute, re-seek to the current position, which
+    /// restarts decoding and the clocks. Called from the existing 250 ms state refresh, so it adds no
+    /// timer of its own.
+    private func watchAudioVideoSync(playing: Bool) {
+        guard mpv != nil, playing, userAudioDelayMs == 0 else {
+            avDriftSince = nil
+            return
+        }
+        var difference = Double()
+        guard mpv_get_property(mpv, "avsync", MPV_FORMAT_DOUBLE, &difference) >= 0 else {
+            avDriftSince = nil
+            return
+        }
+        let now = CACurrentMediaTime()
+        guard abs(difference) > 0.3 else {
+            avDriftSince = nil
+            if now - lastAvResync > 60 { avResyncStreak = 0 }
+            return
+        }
+        guard let since = avDriftSince else {
+            avDriftSince = now
+            return
+        }
+        guard now - since >= 4, now - lastAvResync >= 12 else { return }
+        avDriftSince = nil
+        lastAvResync = now
+        avResyncStreak += 1
+        if avResyncStreak == 1 {
+            print("[MPV] A/V drift \(difference)s: reloading the audio output")
+            command("ao-reload", checkForErrors: false)
+        } else {
+            print("[MPV] A/V drift \(difference)s again: re-seeking to the current position")
+            command("seek", args: ["0", "relative+exact"], checkForErrors: false)
+        }
+    }
+
     /// Same mapping as the Android mpv player: the value goes to mpv's `audio-delay` unchanged.
     func setAudioDelayMs(_ delayMs: Int) {
+        userAudioDelayMs = delayMs
         guard mpv != nil else { return }
         var delaySeconds = Double(max(-60_000, min(60_000, delayMs))) / 1000.0
         checkError(mpv_set_property(mpv, "audio-delay", MPV_FORMAT_DOUBLE, &delaySeconds))
@@ -1200,6 +1263,8 @@ final class MPVPlayerViewController: UIViewController {
         positionMs = Int64(max(position, 0) * 1000)
         bufferedMs = Int64(max(position + cached, 0) * 1000)
         currentSpeed = Float(speed > 0 ? speed : 1.0)
+
+        watchAudioVideoSync(playing: isPlayerPlaying && !isPlayerLoading && speed > 0)
 
         let shouldPublishNowPlayingState = !isPlayerLoading || isPlayerPlaying || durationMs > 0 || positionMs > 0
         if shouldPublishNowPlayingState {
