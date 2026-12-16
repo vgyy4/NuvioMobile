@@ -27,7 +27,12 @@ import com.nuvio.app.isIos
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.features.player.HardwareVideoDecoders
 import com.nuvio.app.features.player.PRE_DECODE_SECONDS_OPTIONS
+import com.nuvio.app.features.player.SOFTWARE_DECODE_SOURCE_MODE_HIDE
+import com.nuvio.app.features.player.SOFTWARE_DECODE_SOURCE_MODE_LABEL
+import com.nuvio.app.features.player.SOFTWARE_DECODE_SOURCE_MODE_OFF
+import com.nuvio.app.features.player.VideoCodec
 import com.nuvio.app.features.player.PlayerSettingsUiState
 
 @Composable
@@ -172,6 +177,14 @@ internal fun PlaybackVideoSettings(
                 }
             }
         }
+        SettingsSection(
+            title = stringResource(Res.string.settings_playback_software_decode_section),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                SoftwareDecodeSourcesRow(settings, isTablet = isTablet)
+            }
+        }
     }
 
     if (showDecoderPriorityDialog) {
@@ -308,5 +321,49 @@ private fun PreDecodeSecondsRow(settings: PlayerSettingsUiState, enabled: Boolea
                 onClick = { PlayerSettingsRepository.setPreDecodeSeconds(seconds) },
             )
         }
+    }
+}
+
+@Composable
+private fun SoftwareDecodeSourcesRow(settings: PlayerSettingsUiState, isTablet: Boolean) {
+    // Detected again whenever the choice changes, so the list always reflects what the device reports.
+    val hardware = remember(settings.softwareDecodeSourceMode) {
+        HardwareVideoDecoders.refresh()
+        HardwareVideoDecoders.supported()
+    }
+    val hardwareText = VideoCodec.entries.filter { it in hardware }.joinToString(", ") { it.label }
+    val softwareText = VideoCodec.entries.filter { it !in hardware }.joinToString(", ") { it.label }
+    val detected = buildString {
+        if (hardwareText.isEmpty()) {
+            append(stringResource(Res.string.settings_playback_software_decode_hardware_none))
+        } else {
+            append(stringResource(Res.string.settings_playback_software_decode_hardware, hardwareText))
+        }
+        if (softwareText.isNotEmpty()) {
+            append("\n")
+            append(stringResource(Res.string.settings_playback_software_decode_software, softwareText))
+        }
+    }
+    SettingsChipRow(
+        title = stringResource(Res.string.settings_playback_software_decode_title),
+        description = stringResource(Res.string.settings_playback_software_decode_description),
+        isTablet = isTablet,
+        footer = detected,
+    ) {
+        Chip(
+            label = stringResource(Res.string.settings_playback_software_decode_off),
+            selected = settings.softwareDecodeSourceMode == SOFTWARE_DECODE_SOURCE_MODE_OFF,
+            onClick = { PlayerSettingsRepository.setSoftwareDecodeSourceMode(SOFTWARE_DECODE_SOURCE_MODE_OFF) },
+        )
+        Chip(
+            label = stringResource(Res.string.settings_playback_software_decode_label),
+            selected = settings.softwareDecodeSourceMode == SOFTWARE_DECODE_SOURCE_MODE_LABEL,
+            onClick = { PlayerSettingsRepository.setSoftwareDecodeSourceMode(SOFTWARE_DECODE_SOURCE_MODE_LABEL) },
+        )
+        Chip(
+            label = stringResource(Res.string.settings_playback_software_decode_hide),
+            selected = settings.softwareDecodeSourceMode == SOFTWARE_DECODE_SOURCE_MODE_HIDE,
+            onClick = { PlayerSettingsRepository.setSoftwareDecodeSourceMode(SOFTWARE_DECODE_SOURCE_MODE_HIDE) },
+        )
     }
 }

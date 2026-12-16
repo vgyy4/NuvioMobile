@@ -61,6 +61,7 @@ actual object PlayerSettingsStorage {
     private const val rememberAudioDelayPerDeviceKey = "remember_audio_delay_per_device"
     private const val preDecodeFramesEnabledKey = "pre_decode_frames_enabled"
     private const val preDecodeSecondsKey = "pre_decode_seconds"
+    private const val softwareDecodeSourceModeKey = "software_decode_source_mode"
     private const val persistAudioAmplificationKey = "persist_audio_amplification"
     private const val audioAmplificationDbKey = "audio_amplification_db"
     private const val downmixEnabledKey = "downmix_enabled"
@@ -162,6 +163,7 @@ actual object PlayerSettingsStorage {
         rememberAudioDelayPerDeviceKey,
         preDecodeFramesEnabledKey,
         preDecodeSecondsKey,
+        softwareDecodeSourceModeKey,
         persistAudioAmplificationKey,
         audioAmplificationDbKey,
         downmixEnabledKey,
@@ -832,6 +834,19 @@ actual object PlayerSettingsStorage {
         preferences
             ?.edit()
             ?.putInt(ProfileScopedKey.of(preDecodeSecondsKey), seconds)
+            ?.apply()
+    }
+
+    actual fun loadSoftwareDecodeSourceMode(): Int? =
+        preferences?.let { sharedPreferences ->
+            val key = ProfileScopedKey.of(softwareDecodeSourceModeKey)
+            if (sharedPreferences.contains(key)) sharedPreferences.getInt(key, 0) else null
+        }
+
+    actual fun saveSoftwareDecodeSourceMode(mode: Int) {
+        preferences
+            ?.edit()
+            ?.putInt(ProfileScopedKey.of(softwareDecodeSourceModeKey), mode)
             ?.apply()
     }
 

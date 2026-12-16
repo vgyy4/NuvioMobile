@@ -87,6 +87,8 @@ internal expect object PlayerSettingsStorage {
     fun savePreDecodeFramesEnabled(enabled: Boolean)
     fun loadPreDecodeSeconds(): Int?
     fun savePreDecodeSeconds(seconds: Int)
+    fun loadSoftwareDecodeSourceMode(): Int?
+    fun saveSoftwareDecodeSourceMode(mode: Int)
     fun loadPersistAudioAmplification(): Boolean?
     fun savePersistAudioAmplification(enabled: Boolean)
     fun loadAudioAmplificationDb(): Int?

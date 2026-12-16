@@ -1274,6 +1274,16 @@
     <string name="settings_playback_exo_chapters_description">Read the chapters of MKV files to mark them on the progress bar and list them in the player. Makes a few small extra requests once playback starts. libmpv always shows chapters</string>
     <string name="settings_playback_pre_decode_frames">Decode frames ahead of time</string>
     <string name="settings_playback_pre_decode_frames_description">Decodes video a moment ahead into a small buffer, so heavy scenes do not drop frames or stutter. Helps slower devices; uses a little more memory. On by default for low-end devices.</string>
+    <string name="stream_software_decode_label">%1$s · software decode</string>
+    <string name="settings_playback_software_decode_section">Sources</string>
+    <string name="settings_playback_software_decode_title">Sources without hardware decoding</string>
+    <string name="settings_playback_software_decode_description">Sources encoded in a format this device cannot decode in hardware use much more battery and can stutter. Choose whether to do nothing, show a label on them, or hide them from the source list. If every source would be hidden, all are shown.</string>
+    <string name="settings_playback_software_decode_off">Do nothing</string>
+    <string name="settings_playback_software_decode_label">Show label</string>
+    <string name="settings_playback_software_decode_hide">Hide</string>
+    <string name="settings_playback_software_decode_hardware">Decoded in hardware on this device: %1$s.</string>
+    <string name="settings_playback_software_decode_hardware_none">No video format is decoded in hardware on this device.</string>
+    <string name="settings_playback_software_decode_software">Software only: %1$s.</string>
     <string name="settings_playback_pre_decode_seconds">Decode-ahead length</string>
     <string name="settings_playback_pre_decode_seconds_description">How many seconds of video are decoded ahead. Longer absorbs longer heavy scenes but uses more memory (roughly 80 MB per second at 1080p). If the player closes on its own, pick a shorter one.</string>
     <string name="settings_playback_remember_audio_delay">Remember Audio Delay per Device</string>

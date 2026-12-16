@@ -1,6 +1,7 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.player.SoftwareDecodePolicy
 import com.nuvio.app.features.servers.ServerPlaybackTarget
 import kotlinx.serialization.Serializable
 
@@ -327,8 +328,10 @@ data class StreamsUiState(
     val overlayMessage: String? = null,
 ) {
     val filteredGroups: List<AddonStreamGroup>
-        get() = if (selectedFilter == null) groups
-                else groups.filter { it.addonId == selectedFilter }
+        get() = SoftwareDecodePolicy.visibleGroups(
+            if (selectedFilter == null) groups
+            else groups.filter { it.addonId == selectedFilter },
+        )
 
     val allStreams: List<StreamItem>
         get() = filteredGroups.flatMap { it.streams }

@@ -63,6 +63,7 @@ data class PlayerSettingsUiState(
     val rememberAudioDelayPerDevice: Boolean = true,
     val preDecodeFramesEnabled: Boolean = false,
     val preDecodeSeconds: Int = DEFAULT_PRE_DECODE_SECONDS,
+    val softwareDecodeSourceMode: Int = SOFTWARE_DECODE_SOURCE_MODE_LABEL,
     val persistAudioAmplification: Boolean = false,
     val audioAmplificationDb: Int = 0,
     val downmixEnabled: Boolean = false,
@@ -158,6 +159,7 @@ object PlayerSettingsRepository {
     private var rememberAudioDelayPerDevice = true
     private var preDecodeFramesEnabled = DevicePerformance.isLowEnd
     private var preDecodeSeconds = DEFAULT_PRE_DECODE_SECONDS
+    private var softwareDecodeSourceMode = SOFTWARE_DECODE_SOURCE_MODE_LABEL
     private var persistAudioAmplification = false
     private var audioAmplificationDb = 0
     private var downmixEnabled = false
@@ -258,6 +260,7 @@ object PlayerSettingsRepository {
         rememberAudioDelayPerDevice = true
         preDecodeFramesEnabled = DevicePerformance.isLowEnd
         preDecodeSeconds = DEFAULT_PRE_DECODE_SECONDS
+        softwareDecodeSourceMode = SOFTWARE_DECODE_SOURCE_MODE_LABEL
         persistAudioAmplification = false
         audioAmplificationDb = 0
         downmixEnabled = false
@@ -390,6 +393,8 @@ object PlayerSettingsRepository {
         preDecodeFramesEnabled = PlayerSettingsStorage.loadPreDecodeFramesEnabled() ?: DevicePerformance.isLowEnd
         preDecodeSeconds = (PlayerSettingsStorage.loadPreDecodeSeconds() ?: DEFAULT_PRE_DECODE_SECONDS)
             .coerceIn(MIN_PRE_DECODE_SECONDS, MAX_PRE_DECODE_SECONDS)
+        softwareDecodeSourceMode = (PlayerSettingsStorage.loadSoftwareDecodeSourceMode() ?: SOFTWARE_DECODE_SOURCE_MODE_LABEL)
+            .coerceIn(SOFTWARE_DECODE_SOURCE_MODE_OFF, SOFTWARE_DECODE_SOURCE_MODE_HIDE)
         persistAudioAmplification = PlayerSettingsStorage.loadPersistAudioAmplification() ?: false
         audioAmplificationDb = (PlayerSettingsStorage.loadAudioAmplificationDb() ?: 0)
             .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
@@ -738,6 +743,21 @@ object PlayerSettingsRepository {
         androidExoChaptersEnabled = enabled
         publish()
         PlayerSettingsStorage.saveAndroidExoChaptersEnabled(enabled)
+    }
+
+    /**
+     * What to do with sources whose video codec this device can only decode in software
+     * (see [SOFTWARE_DECODE_SOURCE_MODE_OFF], [SOFTWARE_DECODE_SOURCE_MODE_LABEL],
+     * [SOFTWARE_DECODE_SOURCE_MODE_HIDE]). Re-detects the supported hardware formats.
+     */
+    fun setSoftwareDecodeSourceMode(mode: Int) {
+        ensureLoaded()
+        val normalized = mode.coerceIn(SOFTWARE_DECODE_SOURCE_MODE_OFF, SOFTWARE_DECODE_SOURCE_MODE_HIDE)
+        HardwareVideoDecoders.refresh()
+        if (softwareDecodeSourceMode == normalized) return
+        softwareDecodeSourceMode = normalized
+        PlayerSettingsStorage.saveSoftwareDecodeSourceMode(normalized)
+        publish()
     }
 
     /** How many seconds of video are decoded ahead when [setPreDecodeFramesEnabled] is on. */
@@ -1355,6 +1375,7 @@ object PlayerSettingsRepository {
             rememberAudioDelayPerDevice = rememberAudioDelayPerDevice,
             preDecodeFramesEnabled = preDecodeFramesEnabled,
             preDecodeSeconds = preDecodeSeconds,
+            softwareDecodeSourceMode = softwareDecodeSourceMode,
             persistAudioAmplification = persistAudioAmplification,
             audioAmplificationDb = audioAmplificationDb,
             downmixEnabled = downmixEnabled,
@@ -1430,3 +1451,7 @@ const val DEFAULT_PRE_DECODE_SECONDS = 3
 const val MIN_PRE_DECODE_SECONDS = 1
 const val MAX_PRE_DECODE_SECONDS = 15
 val PRE_DECODE_SECONDS_OPTIONS = listOf(1, 2, 3, 5, 8, 12)
+
+const val SOFTWARE_DECODE_SOURCE_MODE_OFF = 0
+const val SOFTWARE_DECODE_SOURCE_MODE_LABEL = 1
+const val SOFTWARE_DECODE_SOURCE_MODE_HIDE = 2

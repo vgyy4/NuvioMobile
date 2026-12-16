@@ -43,6 +43,10 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.SkeletonBlock
 import com.nuvio.app.features.debrid.DebridProviders
+import com.nuvio.app.features.player.SoftwareDecodePolicy
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.stream_software_decode_label
+import org.jetbrains.compose.resources.stringResource
 
 internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
 
@@ -138,6 +142,12 @@ internal fun StreamCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+
+            val softwareCodec = SoftwareDecodePolicy.labelFor(stream)
+            if (softwareCodec != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                SoftwareDecodeBadge(label = stringResource(Res.string.stream_software_decode_label, softwareCodec.label))
             }
 
             val subtitle = stream.streamSubtitle
@@ -282,6 +292,26 @@ private fun StreamNameWithInstantService(
             )
         }
         trailingContent()
+    }
+}
+
+@Composable
+private fun SoftwareDecodeBadge(label: String) {
+    val tint = Color(0xFFFFB74D)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
